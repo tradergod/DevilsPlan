@@ -1,6 +1,7 @@
 using System;
 using MindArena.Core;
 using MindArena.Core.Protocol;
+using MindArena.Core.Update;
 using MindArena.Network;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -9,21 +10,24 @@ using UnityEngine.UI;
 namespace MindArena.UI
 {
     /// <summary>
-    /// Root Unity entry point. Boots responsive Android 1080x1920 Lobby, bidirectional Online
-    /// Multiplayer room router, 30-second interactive tutorials, and all 5 MVP Game Views.
+    /// Root Unity entry point. Boots responsive Android 1080x1920 Lobby, GitHub Release Auto-Updater,
+    /// bidirectional Online Multiplayer room router, 30-second interactive tutorials, and all 5 MVP Game Views.
     /// </summary>
     public sealed class MindArenaApp : MonoBehaviour
     {
         public MatchMode SelectedMode { get; private set; } = MatchMode.VsAI;
         public MindArenaWebSocketClient NetClient { get; private set; }
+        public AppUpdateManager Updater { get; private set; }
         public string ActiveRoomCode { get; private set; } = "";
         public int OnlineSeat { get; private set; } = -1;
 
         private RectTransform _screenRoot;
         private Text _netStatusText;
+        private Text _updateBannerText;
         private InputField _serverUrlInput;
         private InputField _roomCodeInput;
         private MonoBehaviour _activeViewComponent;
+        private bool _autoPopupShown;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoBootstrap()
@@ -44,8 +48,24 @@ namespace MindArena.UI
             NetClient.OnDisconnected += msg => UpdateNetStatus("오프라인 / " + msg, UIFactory.TextMuted);
             NetClient.OnJsonMessage += OnServerMessage;
 
+            Updater = gameObject.AddComponent<AppUpdateManager>();
+            Updater.OnCheckCompleted += OnUpdateCheckCompleted;
+
             BuildCanvas();
             ShowLobby();
+            Updater.CheckForUpdates();
+        }
+
+        private void OnUpdateCheckCompleted(UpdateCheckResult result)
+        {
+            if (_activeViewComponent == null)
+                ShowLobby();
+
+            if (result != null && result.Success && result.UpdateAvailable && !_autoPopupShown)
+            {
+                _autoPopupShown = true;
+                UpdateModalOverlay.Show(_screenRoot.parent, Updater, result.LatestRelease);
+            }
         }
 
         private void EnsureEventSystem()
@@ -98,11 +118,45 @@ namespace MindArena.UI
             title.rectTransform.offsetMin = Vector2.zero;
             title.rectTransform.offsetMax = Vector2.zero;
 
-            var sub = UIFactory.CreateText(banner, "v0.1.0 MVP — 5대 두뇌 서바이벌 멀티플레이어 (AI · 로컬 · 온라인)", 21, UIFactory.TextMuted, TextAnchor.MiddleCenter);
+            var sub = UIFactory.CreateText(banner, $"v{Updater.CurrentVersion} MVP — 5대 두뇌 서바이벌 멀티플레이어 (AI · 로컬 · 온라인)", 21, UIFactory.TextMuted, TextAnchor.MiddleCenter);
             sub.rectTransform.anchorMin = new Vector2(0, 0.08f);
             sub.rectTransform.anchorMax = new Vector2(1, 0.46f);
             sub.rectTransform.offsetMin = Vector2.zero;
             sub.rectTransform.offsetMax = Vector2.zero;
+
+            // Auto-Update Status & Action Bar
+            var updCheck = Updater.LastCheck;
+            bool hasNew = updCheck != null && updCheck.Success && updCheck.UpdateAvailable;
+            var updRow = UIFactory.CreateHBox(vbox, "UpdateRow", 10f, 64f);
+            string updLabel = Updater.IsChecking
+                ? $"🔄 최신 버전 확인 중... (현재 v{Updater.CurrentVersion})"
+                : (hasNew
+                    ? $"🚀 신규 버전 {updCheck.LatestRelease.TagName} 출시! 지금 업데이트 가능"
+                    : (updCheck != null && updCheck.Success
+                        ? $"✓ 최신 버전입니다 (v{Updater.CurrentVersion})"
+                        : $"버전 v{Updater.CurrentVersion} — 업데이트 확인 대기"));
+
+            var updInfoPanel = UIFactory.CreatePanel(updRow, "UpdInfo", hasNew ? new Color32(48, 24, 30, 255) : UIFactory.Panel, false);
+            _updateBannerText = UIFactory.CreateText(updInfoPanel, updLabel, 21, hasNew ? UIFactory.Gold : UIFactory.TextMuted, TextAnchor.MiddleLeft, hasNew ? FontStyle.Bold : FontStyle.Normal);
+            UIFactory.Stretch(_updateBannerText.rectTransform, 18, 4);
+
+            if (hasNew)
+            {
+                var uBtn = UIFactory.CreateButton(updRow, "업데이트 설치", UIFactory.Crimson, UIFactory.TextMain,
+                    () => UpdateModalOverlay.Show(_screenRoot.parent, Updater, updCheck.LatestRelease), 22, 64f);
+                uBtn.GetComponent<LayoutElement>().flexibleWidth = 0.45f;
+            }
+            else
+            {
+                var cBtn = UIFactory.CreateButton(updRow, "업데이트 확인", UIFactory.PanelLight, UIFactory.Gold,
+                    () =>
+                    {
+                        _autoPopupShown = false;
+                        Updater.CheckForUpdates();
+                        if (_updateBannerText != null) _updateBannerText.text = "🔄 GitHub 최신 릴리즈 확인 중...";
+                    }, 22, 64f);
+                cBtn.GetComponent<LayoutElement>().flexibleWidth = 0.42f;
+            }
 
             // Mode Selector Row
             var modeRow = UIFactory.CreateHBox(vbox, "ModeRow", 10f, 68f);

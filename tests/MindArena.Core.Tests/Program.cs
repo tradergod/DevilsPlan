@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using MindArena.Core;
 using MindArena.Core.Protocol;
+using MindArena.Core.Update;
 using MindArena.Core.WallGo2;
 using MindArena.Core.EquationTrafficLight;
 using MindArena.Core.PointGomoku;
@@ -43,6 +44,7 @@ internal static class Program
         RunTest("4. Gradation — Symmetric Shades, Sum<=30 Non-Decreasing, 7-Round Reveal & AI", TestGradation);
         RunTest("5. SniperHoldem — 40-Card No-Flush 7-Hand Eval, FullHouse Triple Sniper, 75-Chip Exit", TestSniperHoldem);
         RunTest("6. NetProtocol — All 5 Games JSON Serialization & State Parsing", TestNetProtocol);
+        RunTest("7. UpdateCheckerCore — SemVer Comparison, VersionCode & GitHub Releases JSON Parsing", TestUpdateChecker);
 
         Console.WriteLine($"\n=== TEST SUMMARY: {_passed} passed, {_failed} failed ===");
         return _failed == 0 ? 0 : 1;
@@ -227,5 +229,44 @@ internal static class Program
 
         string sh = NetProtocol.SniperHoldemSnipe(5, 7);
         Assert(NetProtocol.ReadInt(sh, "category") == 5 && NetProtocol.ReadInt(sh, "primaryRank") == 7, "SniperHoldemSnipe JSON valid");
+    }
+
+    private static void TestUpdateChecker()
+    {
+        Assert(UpdateCheckerCore.IsNewerVersion("0.1.0", "v0.2.0"), "v0.2.0 is newer than 0.1.0");
+        Assert(!UpdateCheckerCore.IsNewerVersion("0.2.0", "v0.2.0"), "v0.2.0 is not newer than 0.2.0");
+        Assert(!UpdateCheckerCore.IsNewerVersion("0.3.0", "v0.2.9"), "v0.2.9 is not newer than 0.3.0");
+        Assert(UpdateCheckerCore.IsNewerVersion("0.2.0", "v0.2.1-beta"), "v0.2.1-beta is newer than 0.2.0");
+        Assert(UpdateCheckerCore.ComputeAndroidVersionCode("0.1.0") == 100, "0.1.0 -> versionCode 100");
+        Assert(UpdateCheckerCore.ComputeAndroidVersionCode("0.2.0") == 200, "0.2.0 -> versionCode 200");
+        Assert(UpdateCheckerCore.ComputeAndroidVersionCode("1.2.3") == 10203, "1.2.3 -> versionCode 10203");
+
+        string sampleGhJson = @"{
+          ""tag_name"": ""v0.2.0"",
+          ""name"": ""Mind Arena v0.2.0 (Auto-Update)"",
+          ""html_url"": ""https://github.com/tradergod/DevilsPlan/releases/tag/v0.2.0"",
+          ""body"": ""- Added GitHub Release auto-update\n- Added Android in-app APK installer"",
+          ""assets"": [
+            {
+              ""name"": ""qa_checklist.md"",
+              ""size"": 7930,
+              ""browser_download_url"": ""https://github.com/tradergod/DevilsPlan/releases/download/v0.2.0/qa_checklist.md""
+            },
+            {
+              ""name"": ""MindArena-v0.2.0.apk"",
+              ""size"": 19617028,
+              ""browser_download_url"": ""https://github.com/tradergod/DevilsPlan/releases/download/v0.2.0/MindArena-v0.2.0.apk""
+            }
+          ]
+        }";
+
+        var rNew = UpdateCheckerCore.EvaluateGitHubReleaseJson("0.1.0", sampleGhJson);
+        Assert(rNew.Success && rNew.UpdateAvailable, "Detects update v0.2.0 from 0.1.0");
+        Assert(rNew.LatestRelease.ApkFileName == "MindArena-v0.2.0.apk", "Extracts exact APK filename");
+        Assert(rNew.LatestRelease.ApkSizeBytes == 19617028, "Extracts exact APK byte size");
+        Assert(rNew.LatestRelease.ApkDownloadUrl.EndsWith("MindArena-v0.2.0.apk"), "Extracts exact APK download URL");
+
+        var rSame = UpdateCheckerCore.EvaluateGitHubReleaseJson("0.2.0", sampleGhJson);
+        Assert(rSame.Success && !rSame.UpdateAvailable, "Does not prompt update when already on v0.2.0");
     }
 }

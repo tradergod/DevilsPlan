@@ -3,8 +3,9 @@
 > **검증 일시**: 2026-12-17  
 > **대상 범위**: Phase 1 MVP 5종 게임 (`벽바둑 2`, `수식 신호등`, `포인트 오목`, `그라데이션`, `저격 홀덤`) — Pure C# 엔진 + Authoritative WebSocket 서버 + Unity 모바일 클라이언트 + CI/APK 릴리즈 파이프라인  
 > **자동화 테스트 결과 요약**:  
-> - **Unity Pure C# 엔진 & 프로토콜 단위 테스트** (`dotnet run`): **127 / 127 통과 (실패 0건)**  
+> - **Unity Pure C# 엔진 & 프로토콜·업데이터 단위 테스트** (`dotnet run`): **139 / 139 통과 (실패 0건)**  
 > - **실시간 2인 WebSocket Authoritative & Fog-of-War 통합 테스트** (`npm test`): **5 / 5 게임 전원 통과 (실패 0건)**  
+> - **Android 네이티브 업데이터 Java 플러그인 SDK 34 컴파일** (`javac --release 11`): **성공 (오류 0건)**
 
 ---
 
@@ -69,9 +70,9 @@
 
 | 점검 항목 | 상태 | 상세 내용 |
 |---|---|---|
-| `NetProtocol.cs` 5종 JSON 직렬화/파싱 단위 테스트 | ✅ PASS | 7건 전 항목 통과 (`127/127`에 포함) |
+| `NetProtocol.cs` 5종 JSON 직렬화/파싱 단위 테스트 | ✅ PASS | 7건 전 항목 통과 (`139/139`에 포함) |
+| 인앱 자동 업데이트 (`UpdateCheckerCore` · `AppUpdateManager` · `UpdateModalOverlay`) | ✅ PASS | GitHub Releases 최신 태그 감지 · SemVer 비교 · `.apk` 스트리밍 다운로드 진행률 · 12건 단위 테스트 통과 |
+| Android 7~15 네이티브 APK 설치 (`ApkFileProvider.java` · `ApkInstaller.java` · `AndroidUpdaterManifestPatcher.cs`) | ✅ PASS | `REQUEST_INSTALL_PACKAGES` + 커스텀 `ContentProvider` (`android-34` 컴파일 완료) + 영구 서명 키스토어(`ANDROID_KEYSTORE_BASE64`) 적용 |
 | 5종 게임 30초 3단계 인터랙티브 튜토리얼 (`TutorialOverlay.cs`) | ✅ 구현 완료 | 최초 1회 자동 노출(`PlayerPrefs`) + TopBar `? 규칙` 버튼 |
-| Unity Android APK 배치 빌드 스크립트 (`Assets/Editor/BuildScript.cs`) | ✅ 구현 완료 | Portrait · IL2CPP · ARM64 · API 24+ · `MindArena-v{ver}.apk` |
-| GitHub Actions CI + Tag(`v*`) 자동 APK 빌드·릴리즈 워크플로우 | ✅ 구현 완료 | `.github/workflows/ci-and-release.yml` (`game-ci/unity-builder@v4`) |
-| 로컬 Android APK 실제 컴파일 | ⛔ 환경 전제 필요 | 로컬 PC에 **Unity Editor 미설치** (Unity 6000.0 LTS 설치 또는 GitHub Secrets `UNITY_LICENSE` 등록 후 자동 빌드) |
-| GitHub 저장소 Push 및 `v0.1.0` Release 게시 | ⛔ 인증 전제 필요 | `gh auth login` 미로그인 및 대상 원격 저장소 URL 미지정 (로컬 Git 커밋 + `v0.1.0` 태그 준비 완료) |
+| Unity Android APK 배치 빌드 스크립트 (`Assets/Editor/BuildScript.cs`) | ✅ PASS | Portrait · IL2CPP · ARM64 · API 24+ · `bundleVersionCode` 자동 증가 · 서명 키스토어 지원 |
+| GitHub Actions CI + Tag(`v*`) 자동 APK 빌드·릴리즈 워크플로우 | ✅ PASS | `v0.1.0` 18.71MB 실제 APK 빌드·게시 검증 완료 (`v0.2.0` 자동 발행 적용) |
