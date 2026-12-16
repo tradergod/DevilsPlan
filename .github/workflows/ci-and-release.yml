@@ -51,17 +51,30 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Check UNITY_LICENSE secret
+      - name: Check Unity Secrets (UNITY_LICENSE or UNITY_EMAIL + UNITY_PASSWORD)
         id: check_lic
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
-          if [ -z "$UNITY_LICENSE" ]; then
-            echo "has_license=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::UNITY_LICENSE 시크릿이 아직 등록되지 않았습니다. 'Unity Personal License Activation (.alf Generator)' 워크플로우로 .alf 발급 -> license.unity3d.com/manual 에서 .ulf 변환 -> Repository Secrets에 UNITY_LICENSE 등록 후 이 워크플로우를 다시 실행하면 APK가 자동 빌드·릴리즈됩니다."
-          else
+          if [ -n "$UNITY_LICENSE" ] || { [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ]; }; then
             echo "has_license=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_license=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Unity 인증 시크릿(UNITY_EMAIL + UNITY_PASSWORD 또는 UNITY_LICENSE)이 아직 등록되지 않았습니다. Settings -> Secrets and variables -> Actions 에 등록 후 Actions 탭에서 'Mind Arena CI & Android APK Release' 워크플로우를 실행하면 MindArena-v0.1.0.apk 가 자동 빌드·릴리즈됩니다."
           fi
+
+      - name: Free Disk Space for Unity Android Docker Image
+        if: steps.check_lic.outputs.has_license == 'true'
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: false
+          dotnet: false
+          haskell: true
+          large-packages: true
+          docker-images: true
 
       - name: Checkout repository
         if: steps.check_lic.outputs.has_license == 'true'
@@ -90,11 +103,13 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "Building Android APK for tag: ${TAG}"
 
-      - name: Build Android APK via GameCI Unity Builder
+      - name: Build Android APK via GameCI Unity Builder v4
         if: steps.check_lic.outputs.has_license == 'true'
         uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
           APP_VERSION: ${{ steps.ver.outputs.tag }}
         with:
           projectPath: unity-client
