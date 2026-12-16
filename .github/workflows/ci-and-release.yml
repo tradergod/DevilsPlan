@@ -110,11 +110,6 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-          APP_VERSION: ${{ steps.ver.outputs.tag }}
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         with:
           projectPath: unity-client
           unityVersion: 6000.0.28f1
@@ -122,6 +117,12 @@ jobs:
           androidExportType: androidPackage
           buildMethod: MindArena.Editor.BuildScript.BuildAndroidApk
           buildsPath: builds
+          customParameters: -appVersion ${{ steps.ver.outputs.tag }}
+          androidKeystoreName: release.keystore
+          androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          androidKeyaliasName: ${{ secrets.ANDROID_KEY_ALIAS }}
+          androidKeyaliasPass: ${{ secrets.ANDROID_KEY_PASS }}
 
       - name: Upload APK Artifact
         if: steps.check_lic.outputs.has_license == 'true'

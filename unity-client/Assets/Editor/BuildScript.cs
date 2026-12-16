@@ -20,11 +20,30 @@ namespace MindArena.Editor
             "Assets/Scenes/Bootstrap.unity"
         };
 
+        private static string GetCliArg(string flag)
+        {
+            var args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase))
+                    return args[i + 1];
+            return null;
+        }
+
+        private static string FirstNonEmpty(params string[] vals)
+        {
+            foreach (var v in vals)
+                if (!string.IsNullOrWhiteSpace(v)) return v;
+            return null;
+        }
+
         [MenuItem("MindArena/Build Android APK")]
         public static void BuildAndroidApk()
         {
-            string version = Environment.GetEnvironmentVariable("APP_VERSION");
-            if (string.IsNullOrWhiteSpace(version)) version = "0.2.0";
+            string version = FirstNonEmpty(
+                GetCliArg("-appVersion"),
+                Environment.GetEnvironmentVariable("APP_VERSION"),
+                Environment.GetEnvironmentVariable("VERSION"),
+                "0.2.0");
             version = version.TrimStart('v', 'V');
 
             string outDir = Environment.GetEnvironmentVariable("APK_OUT_DIR");
@@ -47,26 +66,35 @@ namespace MindArena.Editor
             PlayerSettings.Android.forceInternetPermission = true;
             EditorUserBuildSettings.buildAppBundle = false;
 
-            // Optional persistent signing keystore (recommended so v0.2.0 -> v0.3.0 in-app updates share signature)
+            // Persistent signing keystore (GameCI forwards androidKeystore* inputs into Docker)
             string ksB64 = Environment.GetEnvironmentVariable("ANDROID_KEYSTORE_BASE64");
             string ksPass = Environment.GetEnvironmentVariable("ANDROID_KEYSTORE_PASS");
-            string keyAlias = Environment.GetEnvironmentVariable("ANDROID_KEY_ALIAS");
-            string keyPass = Environment.GetEnvironmentVariable("ANDROID_KEY_PASS");
+            string keyAlias = FirstNonEmpty(
+                Environment.GetEnvironmentVariable("ANDROID_KEYALIAS_NAME"),
+                Environment.GetEnvironmentVariable("ANDROID_KEY_ALIAS"));
+            string keyPass = FirstNonEmpty(
+                Environment.GetEnvironmentVariable("ANDROID_KEYALIAS_PASS"),
+                Environment.GetEnvironmentVariable("ANDROID_KEY_PASS"),
+                ksPass);
+            string preDecodedKs = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "release.keystore"));
 
-            if (!string.IsNullOrWhiteSpace(ksB64) && !string.IsNullOrWhiteSpace(ksPass) && !string.IsNullOrWhiteSpace(keyAlias))
+            if ((!string.IsNullOrWhiteSpace(ksB64) || File.Exists(preDecodedKs)) &&
+                !string.IsNullOrWhiteSpace(ksPass) && !string.IsNullOrWhiteSpace(keyAlias))
             {
-                string ksPath = Path.Combine(outDir, "release.keystore");
-                File.WriteAllBytes(ksPath, Convert.FromBase64String(ksB64));
+                string ksPath = preDecodedKs;
+                if (!string.IsNullOrWhiteSpace(ksB64))
+                    File.WriteAllBytes(ksPath, Convert.FromBase64String(ksB64));
                 PlayerSettings.Android.useCustomKeystore = true;
                 PlayerSettings.Android.keystoreName = ksPath;
                 PlayerSettings.Android.keystorePass = ksPass;
                 PlayerSettings.Android.keyaliasName = keyAlias;
-                PlayerSettings.Android.keyaliasPass = string.IsNullOrWhiteSpace(keyPass) ? ksPass : keyPass;
-                Debug.Log("[BuildScript] Configured custom release keystore for consistent in-app update signing.");
+                PlayerSettings.Android.keyaliasPass = keyPass;
+                Debug.Log($"[BuildScript] Configured persistent release keystore (alias={keyAlias}) for seamless in-app updates.");
             }
             else
             {
                 PlayerSettings.Android.useCustomKeystore = false;
+                Debug.Log("[BuildScript] No custom keystore provided; using default debug signing.");
             }
 
             var options = new BuildPlayerOptions
