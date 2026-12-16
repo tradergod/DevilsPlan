@@ -1,0 +1,13 @@
+{
+  "name": "mind-arena-server",
+  "version": "1.0.0",
+  "description": "Authoritative WebSocket Multiplayer Server for Mind Arena (Devil's Plan 5 MVP Games)",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node test/integration.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
