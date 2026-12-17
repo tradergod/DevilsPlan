@@ -11,6 +11,9 @@ using MindArena.Core.EquationTrafficLight;
 using MindArena.Core.PointGomoku;
 using MindArena.Core.Gradation;
 using MindArena.Core.SniperHoldem;
+using MindArena.Core.BigOrSmall;
+using MindArena.Core.RemoveOne;
+using MindArena.Core.KnightsTour;
 
 internal static class Program
 {
@@ -45,10 +48,13 @@ internal static class Program
         RunTest("3. PointGomoku — Consecutive 3, Tie=NonSelector, Carryover floor(R/2), Exact 5 (Reject 6)", TestPointGomoku);
         RunTest("4. Gradation — Symmetric Shades, Sum<=30 Non-Decreasing, 7-Round Reveal & AI", TestGradation);
         RunTest("5. SniperHoldem — 40-Card No-Flush 7-Hand Eval, FullHouse Triple Sniper, 75-Chip Exit", TestSniperHoldem);
-        RunTest("6. NetProtocol — All 5 Games JSON Serialization & State Parsing", TestNetProtocol);
-        RunTest("7. UpdateCheckerCore — SemVer Comparison, VersionCode & GitHub Releases JSON Parsing", TestUpdateChecker);
-        RunTest("8. ResponsiveLayoutMath — Phone & Tablet (Portrait/Landscape) Zero-Overlap & 1:1 Hitbox QA", TestResponsiveTabletLayouts);
-        RunTest("9. Bundled Assets & UI Regression Guard — Crisp Fonts, Tutorial Diagrams, SubCanvas, Pooling", TestBundledAssetsAndUiQuality);
+        RunTest("6. BigOrSmall — 0..10 Cards, BIG/SMALL Payout, Tie Refund, 0-Chip KO & Full 18R AI", TestBigOrSmall);
+        RunTest("7. RemoveOne — 2-Card Reveal, Duplicate Void, Smallest Unique, 1R Cooldown & R6/R12 Reset", TestRemoveOne);
+        RunTest("8. KnightsTour — Chess L-Moves, 7x7 Parity Rule, Undo & Warnsdorff Full 6x6/8x8 Solve", TestKnightsTour);
+        RunTest("9. NetProtocol — All 7 Online Games JSON Serialization & State Parsing", TestNetProtocol);
+        RunTest("10. UpdateCheckerCore — SemVer Comparison, VersionCode & GitHub Releases JSON Parsing", TestUpdateChecker);
+        RunTest("11. ResponsiveLayoutMath — Phone & Tablet (Portrait/Landscape) Zero-Overlap & 1:1 Hitbox QA", TestResponsiveTabletLayouts);
+        RunTest("12. Bundled Assets & UI Regression Guard — 8 Tutorials, 41 2.5D Art Sprites, Pooling", TestBundledAssetsAndUiQuality);
 
         Console.WriteLine($"\n=== TEST SUMMARY: {_passed} passed, {_failed} failed ===");
         return _failed == 0 ? 0 : 1;
@@ -210,6 +216,97 @@ internal static class Program
         Assert(eng.HandNumber >= 1 && actions < 3000, $"SniperHoldem simulated cleanly ({eng.HandNumber} hands, phase={eng.Phase})");
     }
 
+    private static void TestBigOrSmall()
+    {
+        var rng = new SystemRng(101);
+        var eng = new BigOrSmallEngine(rng, firstContester: 0);
+        int dealer = eng.CurrentDealerCard;
+        Assert(dealer >= 1 && dealer <= 9, $"BigOrSmall dealer card in 1..9 ({dealer})");
+
+        // Tie test: play same value as dealer -> bettor chips refunded (0 delta)
+        Assert(eng.SubmitContesterCard(0, dealer).Ok, "Contester plays card equal to dealer");
+        Assert(!eng.HasCard(0, dealer), "Played card consumed from contester hand");
+        Assert(eng.SubmitBet(1, BigSmallChoice.Big, 5, out var tieRes).Ok && tieRes != null, "Bettor submits bet");
+        Assert(tieRes.WasTie && tieRes.BettorChipDelta == 0 && eng.Chips[1] == 10, "Tie refunds bettor chips cleanly");
+        Assert(eng.ContesterId == 1 && eng.RoundNumber == 2, "Role alternates to P1 contester on R2");
+
+        // Full 18-round (or KO) AI vs AI simulation
+        var sim = new BigOrSmallEngine(new SystemRng(202), firstContester: 0);
+        int safety = 0;
+        while (sim.Phase != BigOrSmallPhase.Finished && safety++ < 40)
+        {
+            int cCard = sim.ChooseAIContesterCard(sim.ContesterId, rng);
+            Assert(sim.SubmitContesterCard(sim.ContesterId, cCard).Ok, "AI BigOrSmall contester card valid");
+            var bet = sim.ChooseAIBet(sim.BettorId, rng);
+            Assert(sim.SubmitBet(sim.BettorId, bet.Choice, bet.BetAmount, out _).Ok, "AI BigOrSmall bet valid");
+        }
+        Assert(sim.Phase == BigOrSmallPhase.Finished && sim.WinnerId != -1, $"BigOrSmall finished cleanly in {sim.History.Count} rounds");
+    }
+
+    private static void TestRemoveOne()
+    {
+        var eng = new RemoveOneEngine(4);
+        Assert(eng.SubmitPair(0, 1, 4).Ok, "P0 submits (1,4)");
+        Assert(eng.SubmitPair(1, 1, 2).Ok, "P1 submits (1,2)");
+        Assert(eng.SubmitPair(2, 1, 5).Ok, "P2 submits (1,5)");
+        Assert(eng.SubmitPair(3, 2, 6).Ok, "P3 submits (2,6)");
+        Assert(eng.Phase == RemoveOnePhase.ChooseFinalOne, "All pairs submitted -> ChooseFinalOne");
+
+        // P0 & P2 collide on 1 (void), P1 & P3 collide on 2? No: P0=1, P2=1, P1=2, P3=6 -> P1 wins with unique 2 (+2pt)!
+        Assert(eng.ChooseFinalCard(0, 1, out _).Ok, "P0 picks 1");
+        Assert(eng.ChooseFinalCard(1, 2, out _).Ok, "P1 picks 2");
+        Assert(eng.ChooseFinalCard(2, 1, out _).Ok, "P2 picks 1");
+        Assert(eng.ChooseFinalCard(3, 6, out var r1).Ok && r1 != null, "P3 picks 6 -> resolves R1");
+        Assert(r1.WinnerId == 1 && r1.WinningCard == 2 && eng.Players[1].Points == 2, "Duplicates (1) void; smallest unique (2) wins +2pt");
+        Assert(eng.Players[0].CooldownCard == 4 && !eng.Players[0].Hand.Contains(1), "Used card consumed, unchosen enters 1-round cooldown");
+        Assert(!eng.SubmitPair(0, 4, 5).Ok, "Rejects playing card currently on 1-round cooldown");
+
+        // Full 18-round 4P AI simulation verifying R6 & R12 resets + checkpoints
+        var sim = new RemoveOneEngine(4);
+        var rng = new SystemRng(303);
+        for (int r = 1; r <= 18 && sim.Phase != RemoveOnePhase.Finished; r++)
+        {
+            foreach (var p in sim.ActivePlayers.ToList())
+            {
+                var pair = sim.ChooseAIPair(p.PlayerId, rng);
+                Assert(sim.SubmitPair(p.PlayerId, pair.CardA, pair.CardB).Ok, $"R{r} P{p.PlayerId} pair valid");
+            }
+            foreach (var p in sim.ActivePlayers.ToList())
+            {
+                int pick = sim.ChooseAIFinal(p.PlayerId, rng);
+                Assert(sim.ChooseFinalCard(p.PlayerId, pick, out _).Ok, $"R{r} P{p.PlayerId} final valid");
+            }
+        }
+        Assert(sim.Phase == RemoveOnePhase.Finished && sim.History.Count == 18, "RemoveOne completes all 18 rounds cleanly");
+        Assert(sim.History[5].CardsResetAfterRound && sim.History[11].CardsResetAfterRound, "RemoveOne resets hands after R6 and R12");
+    }
+
+    private static void TestKnightsTour()
+    {
+        // 7x7 odd-board parity check: (0,1) has odd sum -> invalid start; (0,0) -> valid start
+        var k7 = new KnightsTourEngine(7);
+        Assert(!k7.TapSquare(new GridPos(0, 1)).Ok, "7x7 rejects invalid odd-parity start square");
+        Assert(k7.TapSquare(new GridPos(0, 0)).Ok, "7x7 accepts valid corner-color start square (0,0)");
+        Assert(!k7.TapSquare(new GridPos(0, 1)).Ok, "Rejects non-L orthogonal move");
+        Assert(k7.TapSquare(new GridPos(2, 1)).Ok, "Accepts valid L-move (0,0)->(2,1)");
+        Assert(!k7.TapSquare(new GridPos(0, 0)).Ok, "Rejects revisiting already visited square");
+        Assert(k7.Undo().Ok && k7.VisitedCount == 1 && k7.CurrentPos == new GridPos(0, 0), "Undo restores previous state cleanly");
+
+        // Verify Warnsdorff's Rule solves complete 6x6 (36) and 8x8 (64) tours from (0,0)!
+        foreach (int size in new[] { 6, 8 })
+        {
+            var eng = new KnightsTourEngine(size);
+            Assert(eng.TapSquare(new GridPos(0, 0)).Ok, $"{size}x{size} start at (0,0)");
+            for (int step = 1; step < size * size; step++)
+            {
+                var next = eng.GetWarnsdorffHint(recordHint: false);
+                Assert(next.HasValue && eng.TapSquare(next.Value).Ok, $"{size}x{size} Warnsdorff step {step + 1} valid");
+            }
+            Assert(eng.State == KnightsTourState.Solved && eng.VisitedCount == size * size,
+                $"Warnsdorff solver completes full {size}x{size} Hamiltonian Knight's Tour ({eng.VisitedCount}/{size * size})");
+        }
+    }
+
     private static void TestNetProtocol()
     {
         string create = NetProtocol.CreateRoom(GameId.WallGo2, "Host");
@@ -233,6 +330,16 @@ internal static class Program
 
         string sh = NetProtocol.SniperHoldemSnipe(5, 7);
         Assert(NetProtocol.ReadInt(sh, "category") == 5 && NetProtocol.ReadInt(sh, "primaryRank") == 7, "SniperHoldemSnipe JSON valid");
+
+        string bsCard = NetProtocol.BigOrSmallPickCard(9);
+        Assert(NetProtocol.ReadInt(bsCard, "card") == 9, "BigOrSmallPickCard JSON valid");
+        string bsBet = NetProtocol.BigOrSmallBet(true, 4);
+        Assert(NetProtocol.ReadBool(bsBet, "predictBig") && NetProtocol.ReadInt(bsBet, "betAmount") == 4, "BigOrSmallBet JSON valid");
+
+        string roPair = NetProtocol.RemoveOneSubmitPair(2, 5);
+        Assert(NetProtocol.ReadInt(roPair, "cardA") == 2 && NetProtocol.ReadInt(roPair, "cardB") == 5, "RemoveOneSubmitPair JSON valid");
+        string roFin = NetProtocol.RemoveOneChooseFinal(5);
+        Assert(NetProtocol.ReadInt(roFin, "card") == 5, "RemoveOneChooseFinal JSON valid");
     }
 
     private static void TestUpdateChecker()
@@ -406,8 +513,8 @@ internal static class Program
             }
         }
 
-        // Verify all 5 bundled visual tutorial diagram PNGs
-        foreach (string gameId in new[] { "WallGo2", "EquationTrafficLight", "PointGomoku", "Gradation", "SniperHoldem" })
+        // Verify all 8 bundled visual tutorial diagram PNGs
+        foreach (string gameId in new[] { "WallGo2", "EquationTrafficLight", "PointGomoku", "Gradation", "SniperHoldem", "BigOrSmall", "RemoveOne", "KnightsTour" })
         {
             string p = Path.Combine(resDir, "Tutorials", gameId + ".png");
             Assert(File.Exists(p), $"Bundled visual tutorial diagram exists: {gameId}.png");
@@ -419,7 +526,7 @@ internal static class Program
             }
         }
 
-        // Verify all 37 QA-approved Diablo/WoW dark-fantasy 2.5D art PNG assets
+        // Verify all 41 QA-approved Diablo/WoW dark-fantasy 2.5D art PNG assets
         string[] artAssets =
         {
             "UI/devil_emblem.png", "UI/bg_lobby_arena.png", "UI/card_scroll_parchment.png",
@@ -427,13 +534,15 @@ internal static class Program
             "UI/ui_button_frame.png", "UI/ui_button_gold.png",
             "Icons/icon_wallgo2.png", "Icons/icon_equation.png", "Icons/icon_gomoku.png",
             "Icons/icon_gradation.png", "Icons/icon_sniper.png",
+            "Icons/icon_bigsmall.png", "Icons/icon_removeone.png", "Icons/icon_knightstour.png",
             "WallGo2/piece_devil_square_blue.png", "WallGo2/piece_devil_square_crimson.png", "WallGo2/piece_devil_square_emerald.png",
             "WallGo2/piece_devil_circle_blue.png", "WallGo2/piece_devil_circle_crimson.png", "WallGo2/piece_devil_circle_emerald.png",
             "WallGo2/wall_horizontal.png", "WallGo2/wall_vertical.png", "WallGo2/tile_obsidian.png",
             "Gomoku/stone_devil_blue.png", "Gomoku/stone_devil_crimson.png", "Gomoku/board_gomoku_wood.png",
             "Gradation/cup_black.png", "Gradation/cup_darkgray.png", "Gradation/cup_lightgray.png", "Gradation/cup_white.png",
             "SniperHoldem/card_front.png", "SniperHoldem/card_hole.png", "SniperHoldem/card_back.png", "SniperHoldem/icon_sniper_reticle.png",
-            "Equation/rune_neutral.png", "Equation/rune_green.png", "Equation/rune_yellow.png", "Equation/rune_red.png"
+            "Equation/rune_neutral.png", "Equation/rune_green.png", "Equation/rune_yellow.png", "Equation/rune_red.png",
+            "KnightsTour/piece_devil_knight.png"
         };
         foreach (string rel in artAssets)
         {
@@ -476,5 +585,14 @@ internal static class Program
             "WallGo2View pools 7x7 obsidian tiles, Devil pieces & real 2.5D fortress walls");
         Assert(gradSrc.Contains("GetGradationCup") && sniperSrc.Contains("SniperCardHole") && sniperSrc.Contains("SniperReticle") && eqSrc.Contains("GetEquationRune"),
             "Gradation, SniperHoldem & Equation views integrate sculpted 2.5D art sprites");
+        string bsSrc = File.ReadAllText(Path.Combine(uiDir, "BigOrSmallView.cs"));
+        string roSrc = File.ReadAllText(Path.Combine(uiDir, "RemoveOneView.cs"));
+        string ktSrc = File.ReadAllText(Path.Combine(uiDir, "KnightsTourView.cs"));
+        Assert(bsSrc.Contains("BigOrSmallEngine") && bsSrc.Contains("SniperCardFront") && bsSrc.Contains("CreatePostcardPanel"),
+            "BigOrSmallView integrates engine, Tarot cards, and dark-fantasy UI");
+        Assert(roSrc.Contains("RemoveOneEngine") && roSrc.Contains("SniperCardHole") && roSrc.Contains("CreateLeafBanner"),
+            "RemoveOneView integrates engine, Tarot choice cards, and dark-fantasy UI");
+        Assert(ktSrc.Contains("KnightsTourEngine") && ktSrc.Contains("DevilKnightPiece") && ktSrc.Contains("CreateSquareBoardContainer"),
+            "KnightsTourView integrates 6x6/7x7/8x8 pooled square board & sculpted Devil Knight sprite");
     }
 }

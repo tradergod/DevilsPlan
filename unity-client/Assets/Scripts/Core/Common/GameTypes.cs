@@ -9,7 +9,10 @@ namespace MindArena.Core
         EquationTrafficLight,
         PointGomoku,
         Gradation,
-        SniperHoldem
+        SniperHoldem,
+        BigOrSmall,
+        RemoveOne,
+        KnightsTour
     }
 
     public enum MatchMode

@@ -83,6 +83,19 @@ namespace MindArena.UI
         private RectTransform _shCrosshair;
         private Text _shResultBanner;
 
+        // New games (6..8) animated widget refs
+        private Text _bsHiddenText;
+        private Image _bsHiddenCard;
+        private Text _bsBanner;
+
+        private Text[] _roPlayerTexts;
+        private Image[] _roPlayerBgs;
+        private Text _roBanner;
+
+        private Image[,] _ktGridImgs;
+        private Text[,] _ktGridTexts;
+        private RectTransform _ktKnightRt;
+
         public static void ShowIfFirstTime(Transform canvasRoot, GameId gameId)
         {
             string prefKey = "mindarena_tut_v4_seen_" + gameId;
@@ -235,7 +248,10 @@ namespace MindArena.UI
                 case GameId.EquationTrafficLight: BuildEquationAnim(stage); break;
                 case GameId.PointGomoku: BuildPointGomokuAnim(stage); break;
                 case GameId.Gradation: BuildGradationAnim(stage); break;
-                default: BuildSniperHoldemAnim(stage); break;
+                case GameId.SniperHoldem: BuildSniperHoldemAnim(stage); break;
+                case GameId.BigOrSmall: BuildBigOrSmallAnim(stage); break;
+                case GameId.RemoveOne: BuildRemoveOneAnim(stage); break;
+                default: BuildKnightsTourAnim(stage); break;
             }
 
             // Playback loop progress bar
@@ -522,6 +538,85 @@ namespace MindArena.UI
             UIFactory.Stretch(_shResultBanner.rectTransform, 16, 8);
         }
 
+        private void BuildBigOrSmallAnim(Transform stage)
+        {
+            var vbox = UIFactory.CreateVBox(stage, "BsAnimV", 14f, 22);
+            UIFactory.Stretch(vbox);
+
+            var cardRow = UIFactory.CreateHBox(vbox, "BsCards", 28f, 220f);
+            var dCard = UIFactory.CreateImage(cardRow, "BsDealer", ArtLibrary.SniperCardFront, Color.white,
+                stretch: false, raycast: false, sliced: false, preserveAspect: true);
+            var dt = UIFactory.CreateText(dCard, "딜러\n3", 52, UIFactory.TextScrollInk, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 26);
+            UIFactory.Stretch(dt.rectTransform, 8, 8);
+
+            var hCard = UIFactory.CreateImage(cardRow, "BsHidden", ArtLibrary.SniperCardBack, Color.white,
+                stretch: false, raycast: false, sliced: false, preserveAspect: true);
+            _bsHiddenCard = hCard.GetComponent<Image>();
+            _bsHiddenText = UIFactory.CreateText(hCard, "?", 58, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 26);
+            UIFactory.AddTextOutline(_bsHiddenText, null, 2.4f);
+            UIFactory.Stretch(_bsHiddenText.rectTransform, 8, 8);
+
+            var resBox = UIFactory.CreateOrnamentalPanel(vbox, "BsRes", Color.white, stretch: false, raycast: false);
+            UIFactory.SetLayoutHeight(resBox, preferred: 140f, min: 96f, flexible: 1f);
+            _bsBanner = UIFactory.CreateText(resBox, "", 26, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 19);
+            UIFactory.AddTextShadow(_bsBanner);
+            UIFactory.Stretch(_bsBanner.rectTransform, 18, 12);
+        }
+
+        private void BuildRemoveOneAnim(Transform stage)
+        {
+            var vbox = UIFactory.CreateVBox(stage, "RoAnimV", 12f, 22);
+            UIFactory.Stretch(vbox);
+
+            _roPlayerBgs = new Image[3];
+            _roPlayerTexts = new Text[3];
+            for (int i = 0; i < 3; i++)
+            {
+                var p = UIFactory.CreatePostcardPanel(vbox, $"RoP_{i}", stretch: false, raycast: false);
+                UIFactory.SetLayoutHeight(p, 92f);
+                _roPlayerBgs[i] = p.GetComponent<Image>();
+                _roPlayerTexts[i] = UIFactory.CreateText(p, "", 26, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 19);
+                UIFactory.AddTextShadow(_roPlayerTexts[i]);
+                UIFactory.Stretch(_roPlayerTexts[i].rectTransform, 22, 10);
+            }
+
+            var resBox = UIFactory.CreateOrnamentalPanel(vbox, "RoRes", Color.white, stretch: false, raycast: false);
+            UIFactory.SetLayoutHeight(resBox, preferred: 110f, min: 82f, flexible: 1f);
+            _roBanner = UIFactory.CreateText(resBox, "", 25, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 18);
+            UIFactory.AddTextShadow(_roBanner);
+            UIFactory.Stretch(_roBanner.rectTransform, 16, 10);
+        }
+
+        private void BuildKnightsTourAnim(Transform stage)
+        {
+            var sq = CreateAnimSquare(stage, 0.86f);
+            int n = 5;
+            _ktGridImgs = new Image[n, n];
+            _ktGridTexts = new Text[n, n];
+            var tileSp = ArtLibrary.WallGoTileObsidian;
+            for (int r = 0; r < n; r++)
+            {
+                for (int c = 0; c < n; c++)
+                {
+                    var cell = tileSp != null
+                        ? UIFactory.CreateImage(sq, $"KTC_{r}_{c}", tileSp, Color.white, stretch: false, raycast: false)
+                        : UIFactory.CreatePanel(sq, $"KTC_{r}_{c}", UIFactory.PanelLight, stretch: false, raycast: false);
+                    var a = ResponsiveLayoutMath.ComputeGridCellAnchors(r, c, n, 0.03f);
+                    UIFactory.SetNormalizedAnchors(cell, a.MinX, a.MinY, a.MaxX, a.MaxY);
+                    var txt = UIFactory.CreateText(cell, "", 26, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 18);
+                    UIFactory.AddTextOutline(txt);
+                    UIFactory.Stretch(txt.rectTransform, 2, 2);
+                    _ktGridImgs[r, c] = cell.GetComponent<Image>();
+                    _ktGridTexts[r, c] = txt;
+                }
+            }
+
+            var kSp = ArtLibrary.DevilKnightPiece;
+            _ktKnightRt = kSp != null
+                ? UIFactory.CreateImage(sq, "AnimKnight", kSp, Color.white, stretch: false, raycast: false, sliced: false, preserveAspect: true)
+                : UIFactory.CreatePanel(sq, "AnimKnight", UIFactory.Gold, stretch: false, raycast: false);
+        }
+
         private static RectTransform CreateAnimSquare(Transform parent, float fillRatio, Sprite boardSprite = null)
         {
             var holder = new GameObject("SquareHolder", typeof(RectTransform));
@@ -568,7 +663,10 @@ namespace MindArena.UI
                 case GameId.EquationTrafficLight: AnimateEquation(_animTime); break;
                 case GameId.PointGomoku: AnimatePointGomoku(_animTime); break;
                 case GameId.Gradation: AnimateGradation(_animTime); break;
-                default: AnimateSniperHoldem(_animTime); break;
+                case GameId.SniperHoldem: AnimateSniperHoldem(_animTime); break;
+                case GameId.BigOrSmall: AnimateBigOrSmall(_animTime); break;
+                case GameId.RemoveOne: AnimateRemoveOne(_animTime); break;
+                default: AnimateKnightsTour(_animTime); break;
             }
         }
 
@@ -787,6 +885,94 @@ namespace MindArena.UI
             }
         }
 
+        private void AnimateBigOrSmall(float t)
+        {
+            if (_bsHiddenCard == null) return;
+            if (t < 2.0f)
+            {
+                _bsHiddenCard.sprite = ArtLibrary.SniperCardBack;
+                _bsHiddenText.text = "?";
+                _bsBanner.text = "딜러 카드 [3] 공개! 대결자 P1이 카드 1장을 비공개 제출...";
+                _animCaption.text = "① 딜러 카드 [3]이 낮으므로 P2는 P1이 큰 카드를 냈을 거라 예상!";
+            }
+            else if (t < 4.0f)
+            {
+                _bsHiddenCard.sprite = ArtLibrary.SniperCardBack;
+                _bsHiddenText.text = "BIG\n베팅 6칩!";
+                _bsBanner.text = "베팅자 P2: '당연히 3보다 크겠지!' → BIG에 6칩 과감히 베팅!";
+                _animCaption.text = "② 베팅자는 BIG / SMALL 예측과 함께 0~전액까지 자유 베팅!";
+            }
+            else
+            {
+                _bsHiddenCard.sprite = ArtLibrary.SniperCardHole;
+                _bsHiddenText.text = "트랩!\n[ 0 ]";
+                _bsBanner.text = "역심리 트랩 대성공! P1이 일부러 [0]을 던져 P2의 6칩을 폭파!";
+                _animCaption.text = "③ 맞히면 베팅 2배, 틀리면 전액 상실! 상대 칩 0개 시 즉시 승리!";
+            }
+        }
+
+        private void AnimateRemoveOne(float t)
+        {
+            if (_roPlayerTexts == null) return;
+            if (t < 2.1f)
+            {
+                _roPlayerBgs[0].color = Color.white; _roPlayerTexts[0].text = "P1 공개 패:  [ 1 ]   ·   [ 4 ]";
+                _roPlayerBgs[1].color = Color.white; _roPlayerTexts[1].text = "P2 공개 패:  [ 1 ]   ·   [ 2 ]";
+                _roPlayerBgs[2].color = Color.white; _roPlayerTexts[2].text = "P3 공개 패:  [ 1 ]   ·   [ 5 ]";
+                _roBanner.text = "1단계: 전원 2장씩 동시 공개! [1]이 3명 모두에게 겹쳐 있습니다!";
+                _animCaption.text = "① 먼저 손패(1~8)에서 2장을 동시 공개해 상대 패를 확인합니다.";
+            }
+            else if (t < 4.0f)
+            {
+                _roPlayerBgs[0].color = new Color32(255, 160, 170, 255); _roPlayerTexts[0].text = "P1 최종 선택:  [ 1 ]  (겹침 위험!)";
+                _roPlayerBgs[1].color = new Color32(180, 255, 200, 255); _roPlayerTexts[1].text = "P2 최종 선택:  [ 2 ]  (하나 빼기!)";
+                _roPlayerBgs[2].color = new Color32(255, 160, 170, 255); _roPlayerTexts[2].text = "P3 최종 선택:  [ 1 ]  (겹침 위험!)";
+                _roBanner.text = "2단계 '하나 빼기': P1·P3는 [1] 선택, 눈치 빠른 P2는 [2] 선택!";
+                _animCaption.text = "② 공개된 패를 보고 최종 사용할 1장만 남깁니다 (나머진 1턴 쿨타임)";
+            }
+            else
+            {
+                _roPlayerBgs[0].color = new Color32(255, 130, 140, 255); _roPlayerTexts[0].text = "P1 [ 1 ]  →  ✕ 중복 무효!";
+                _roPlayerBgs[1].color = new Color32(255, 232, 150, 255); _roPlayerTexts[1].text = "P2 [ 2 ]  →  ★ 단독 최소 승리 (+2점!)";
+                _roPlayerBgs[2].color = new Color32(255, 130, 140, 255); _roPlayerTexts[2].text = "P3 [ 1 ]  →  ✕ 중복 무효!";
+                _roBanner.text = "중복 숫자 [1]은 전원 무효! 단독 최소 [2]를 낸 P2가 +2점 획득!";
+                _animCaption.text = "③ 6R·12R 후 카드 전원 리셋! 고득점 틈새 숫자를 노려보세요!";
+            }
+        }
+
+        private void AnimateKnightsTour(float t)
+        {
+            if (_ktGridImgs == null) return;
+            GridPos[] demoPath = { new GridPos(0, 0), new GridPos(2, 1), new GridPos(4, 0), new GridPos(3, 2), new GridPos(1, 3), new GridPos(0, 1) };
+            int step = Mathf.Clamp(Mathf.FloorToInt(t / 1.0f), 0, demoPath.Length - 1);
+
+            for (int r = 0; r < 5; r++)
+            {
+                for (int c = 0; c < 5; c++)
+                {
+                    bool light = (r + c) % 2 == 0;
+                    _ktGridImgs[r, c].color = light ? new Color32(226, 206, 174, 255) : new Color32(142, 150, 174, 255);
+                    _ktGridTexts[r, c].text = "";
+                }
+            }
+
+            for (int i = 0; i <= step; i++)
+            {
+                var p = demoPath[i];
+                _ktGridImgs[p.Row, p.Col].color = i == step ? new Color32(255, 224, 128, 255) : new Color32(118, 152, 222, 255);
+                _ktGridTexts[p.Row, p.Col].text = i == step ? "" : (i + 1).ToString();
+            }
+
+            float segT = (t % 1.0f);
+            var cur = demoPath[step];
+            var prev = step > 0 ? demoPath[step - 1] : cur;
+            float pLerp = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(segT * 2.2f));
+            SetPieceAtGridPos(_ktKnightRt, Mathf.Lerp(prev.Row, cur.Row, pLerp), Mathf.Lerp(prev.Col, cur.Col, pLerp), 5);
+            _animCaption.text = step < 2
+                ? "① 나이트는 체스 규칙대로 'ㄱ'자(2칸+1칸)로만 이동합니다!"
+                : (step < 4 ? "② 외곽과 모서리 칸을 먼저 밟는 것이 막다른 길을 피하는 핵심!" : "③ 한 번 밟은 칸은 재방문 불가! 6×6 → 7×7 → 8×8 완전 정복에 도전!");
+        }
+
         // ==================== STEP SWITCHING (0ms IN-PLACE) ====================
 
         private void ApplyStepState()
@@ -920,6 +1106,54 @@ namespace MindArena.UI
                             "후공 차례: 상대 색상(예: 검정=1번 미끼 vs 7번 최강)을 간파해 최적의 성배로 맞대응하세요!"
                         },
                         ProTip = "1번 검정에 [0]을 숨겨 먼저 던져 상대의 6~7번 강패를 빼내는 미끼 작전이 매우 강력합니다."
+                    };
+
+                case GameId.BigOrSmall:
+                    return new TutContent
+                    {
+                        GameName = "빅 스몰 (Big or Small)",
+                        DiagramSubtitle = "딜러 카드보다 크냐(BIG) 작냐(SMALL) — 5초 만에 익히는 1:1 베팅 심리전!",
+                        DiagramBullets = "• 총 18라운드 동안 [대결 플레이어]와 [베팅 플레이어] 역할을 번갈아 진행합니다.\n• 대결자는 0~10 카드 중 1장을 숨기고, 베팅자는 딜러 카드(1~9) 대비 BIG / SMALL을 예측 베팅!\n• 적중 시 베팅 2배, 실패 시 전액 상실, 동점이면 반환! 상대 칩을 0개로 만들면 즉시 승리!",
+                        AnimTitle = "딜러 [3] 역심리 트랩 — 일부러 [0]을 던져 베팅 폭파 시연",
+                        ControlSteps = new[]
+                        {
+                            "대결 차례: 상단 딜러 카드(1~9)를 보고 내 남은 0~10 카드 중 1장을 터치해 비공개 제출하세요.",
+                            "베팅 차례: 숨겨진 카드가 딜러보다 클지(BIG) 작을지(SMALL) 고르고 칩을 베팅해 확정하세요.",
+                            "하단 '상대 남은 카드 추적'을 보며 후반부 확정 타이밍에 올인 역전을 노리세요!"
+                        },
+                        ProTip = "딜러 카드가 1~2 또는 8~9일 때 상대가 크게 베팅하기 쉬우므로, 일부러 0이나 10으로 역트랩을 걸면 치명타를 줄 수 있습니다."
+                    };
+
+                case GameId.RemoveOne:
+                    return new TutContent
+                    {
+                        GameName = "하나 빼기 (Remove One)",
+                        DiagramSubtitle = "2장을 공개하고 1장을 빼라! 겹치지 않는 가장 작은 숫자가 승점 독식!",
+                        DiagramBullets = "• 전원 1~8 카드 중 2장을 동시 공개한 뒤, 상대 패를 보고 최종 1장만 선택(하나 빼기)합니다.\n• ★ 핵심: 2명 이상 겹친 숫자는 전부 무효! 남은 단독 숫자 중 가장 작은 숫자가 [카드 숫자만큼] 득점!\n• 사용한 1장은 소모, 안 쓴 1장은 다음 1라운드 쿨타임! 6R·12R 종료 후 전원 카드 리셋!",
+                        AnimTitle = "2장 공개 → 중복 회피 '하나 빼기' → 단독 최소 숫자 승리 시연",
+                        ControlSteps = new[]
+                        {
+                            "1단계: 손패(1~8)에서 2장을 터치해 선택한 뒤 [2장 동시 제출] 버튼을 누르세요.",
+                            "2단계: 상단 보드에서 모든 플레이어의 공개 패 2장을 확인해 겹칠 숫자를 파악하세요.",
+                            "3단계: 하단 타로 카드 2장 중 최종 사용할 1장을 터치! (나머지 1장은 다음 턴 쿨타임)"
+                        },
+                        ProTip = "초반엔 1~3이 서로 겹쳐 폭파되기 쉬우므로 4~6 같은 중간 숫자를 끼워 넣어 한 번에 고득점을 노리세요."
+                    };
+
+                case GameId.KnightsTour:
+                    return new TutContent
+                    {
+                        GameName = "기사의 여행 (The Knight's Tour)",
+                        DiagramSubtitle = "악마 나이트를 'ㄱ'자로 움직여 체스판 모든 칸을 한 번씩만 밟아라!",
+                        DiagramBullets = "• 1단계(6×6 · 36칸) → 2단계(7×7 · 49칸) → 3단계(8×8 · 64칸) 오프라인 두뇌 퍼즐 챌린지!\n• 체스 나이트의 'ㄱ'자 이동(2칸+1칸)으로 이미 밟은 칸을 피하며 모든 칸을 완주하면 클리어.\n• ★ 7×7 홀수 판 비밀: 반드시 모서리와 같은 색(황금빛 칸)에서 출발해야 수학적으로 완주 가능!",
+                        AnimTitle = "악마 나이트 'ㄱ'자 이동과 외곽 우선 순회 시연",
+                        ControlSteps = new[]
+                        {
+                            "원하는 출발 칸을 터치해 악마 나이트를 배치하세요. (7×7은 황금빛 모서리 색 칸만 출발 가능)",
+                            "초록빛으로 표시된 'ㄱ'자 이동 가능 칸 중 하나를 터치해 순차적으로 모든 칸을 방문하세요.",
+                            "막다른 길에 걸리면 [← 한 수 무르기] 또는 [★ 전략 힌트(워른스도르프 법칙)]를 활용하세요!"
+                        },
+                        ProTip = "다음 이동 후보 중 '앞으로 갈 수 있는 칸이 가장 적은 외곽/모서리 칸'을 먼저 밟는 워른스도르프 법칙이 필승 해법입니다."
                     };
 
                 default:

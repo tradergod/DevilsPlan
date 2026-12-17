@@ -73,9 +73,15 @@ namespace MindArena.UI
                 case GameId.PointGomoku: return LoadSprite("Art/Icons/icon_gomoku");
                 case GameId.Gradation: return LoadSprite("Art/Icons/icon_gradation");
                 case GameId.SniperHoldem: return LoadSprite("Art/Icons/icon_sniper");
+                case GameId.BigOrSmall: return LoadSprite("Art/Icons/icon_bigsmall");
+                case GameId.RemoveOne: return LoadSprite("Art/Icons/icon_removeone");
+                case GameId.KnightsTour: return LoadSprite("Art/Icons/icon_knightstour");
                 default: return DevilEmblem;
             }
         }
+
+        // ==================== KNIGHT'S TOUR ====================
+        public static Sprite DevilKnightPiece => LoadSprite("Art/KnightsTour/piece_devil_knight");
 
         // ==================== WALL GO 2 ====================
         public static Sprite WallGoTileObsidian => LoadSprite("Art/WallGo2/tile_obsidian");

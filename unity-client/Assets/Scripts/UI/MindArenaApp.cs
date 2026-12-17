@@ -183,7 +183,7 @@ namespace MindArena.UI
             title.rectTransform.offsetMin = Vector2.zero;
             title.rectTransform.offsetMax = Vector2.zero;
 
-            var sub = UIFactory.CreateText(banner, $"v{Updater.CurrentVersion}  ·  5대 두뇌 서바이벌 (AI · 로컬 · 온라인)", 25,
+            var sub = UIFactory.CreateText(banner, $"v{Updater.CurrentVersion}  ·  8대 두뇌 서바이벌 (초급 → 고수 · AI · 로컬 · 온라인)", 25,
                 UIFactory.TextMain, TextAnchor.MiddleLeft, FontStyle.Bold, bestFit: true, minBestFit: 19);
             UIFactory.AddTextShadow(sub, 1.4f, -1.4f);
             sub.rectTransform.anchorMin = new Vector2(0.24f, 0.14f);
@@ -276,25 +276,38 @@ namespace MindArena.UI
                 UIFactory.SetLayoutHeight(_netStatusText, 44f);
             }
 
-            AddGameCard(vbox, GameId.WallGo2, "1. 벽바둑 2 (Wall Go 2)",
-                "7×7 성채 보드 · 악마 사각(직진)/원형(꺾기) 말 · 실제 성벽 설치",
-                UIFactory.Blue, () => LaunchGame(GameId.WallGo2, createOnlineRoom: true));
+            // Ordered from Easiest (★☆☆☆☆) -> Intermediate -> Advanced (★★★★☆) for smooth mobile onboarding!
+            AddGameCard(vbox, GameId.BigOrSmall, "1. 빅 스몰 (Big or Small)  ★☆☆☆☆",
+                "[초급 · 1:1] 딜러 카드(1~9) vs 숨겨진 카드(0~10) 대소 예측 베팅!",
+                UIFactory.Gold, () => LaunchGame(GameId.BigOrSmall, createOnlineRoom: true));
 
-            AddGameCard(vbox, GameId.EquationTrafficLight, "2. 수식 신호등 (Equation)",
-                "1:1 9칸 연금술 룬 수식 워들 · 추측 문법 자유 · 초록/노랑/빨강 추리",
-                UIFactory.Emerald, () => LaunchGame(GameId.EquationTrafficLight, createOnlineRoom: true));
+            AddGameCard(vbox, GameId.RemoveOne, "2. 하나 빼기 (Remove One)  ★★☆☆☆",
+                "[초급 · 4인] 2장 공개 후 1장 빼기! 중복 제외 최소 숫자가 점수 독식",
+                UIFactory.Crimson, () => LaunchGame(GameId.RemoveOne, createOnlineRoom: true));
 
-            AddGameCard(vbox, GameId.PointGomoku, "3. 포인트 오목 (Gomoku)",
-                "15×15 악마 바둑알 · 연속 3점 비밀 배팅 · 동점=비선택자 승",
-                UIFactory.Gold, () => LaunchGame(GameId.PointGomoku, createOnlineRoom: true));
+            AddGameCard(vbox, GameId.KnightsTour, "3. 기사의 여행 (Knight's Tour)  ★★☆☆☆",
+                "[초급 · 1인 퍼즐] 악마 나이트로 6×6→7×7→8×8 전 칸을 1번씩 완주!",
+                UIFactory.Blue, () => LaunchGame(GameId.KnightsTour, createOnlineRoom: false));
 
-            AddGameCard(vbox, GameId.Gradation, "4. 그라데이션 (Gradation)",
-                "대칭 명도 7성배(검·진회·연회·흰) · 오름차순 합≤30 심리전",
+            AddGameCard(vbox, GameId.Gradation, "4. 그라데이션 (Gradation)  ★★★☆☆",
+                "[중급 · 1:1] 대칭 명도 7성배(검·진회·연회·흰) · 오름차순 합≤30 심리전",
                 UIFactory.Purple, () => LaunchGame(GameId.Gradation, createOnlineRoom: true));
 
-            AddGameCard(vbox, GameId.SniperHoldem, "5. 저격 홀덤 (Sniper Hold'em)",
-                "40장 타로 덱 · 75칩 생존 이탈 · 쇼다운 직전 '족보 저격' 무효화!",
+            AddGameCard(vbox, GameId.SniperHoldem, "5. 저격 홀덤 (Sniper Hold'em)  ★★★☆☆",
+                "[중급 · 5인] 40장 타로 덱 · 75칩 생존 이탈 · 쇼다운 직전 '족보 저격'!",
                 UIFactory.Crimson, () => LaunchGame(GameId.SniperHoldem, createOnlineRoom: true));
+
+            AddGameCard(vbox, GameId.WallGo2, "6. 벽바둑 2 (Wall Go 2)  ★★★★☆",
+                "[상급 · 2~3인] 7×7 성채 보드 · 악마 사각(직진)/원형(꺾기) · 실제 성벽",
+                UIFactory.Blue, () => LaunchGame(GameId.WallGo2, createOnlineRoom: true));
+
+            AddGameCard(vbox, GameId.PointGomoku, "7. 포인트 오목 (Gomoku)  ★★★★☆",
+                "[상급 · 1:1] 15×15 악마 바둑알 · 연속 3점 비밀 배팅 · 동점=비선택자 승",
+                UIFactory.Gold, () => LaunchGame(GameId.PointGomoku, createOnlineRoom: true));
+
+            AddGameCard(vbox, GameId.EquationTrafficLight, "8. 수식 신호등 (Equation)  ★★★★★",
+                "[고수 · 1:1] 9칸 연금술 룬 수식 워들 · 추측 문법 자유 · 초록/노랑/빨강",
+                UIFactory.Emerald, () => LaunchGame(GameId.EquationTrafficLight, createOnlineRoom: true));
         }
 
         private void AddGameCard(Transform parent, GameId gameId, string title, string desc, Color accent, Action onLaunch)
@@ -381,6 +394,21 @@ namespace MindArena.UI
                     var sh = _screenRoot.gameObject.AddComponent<SniperHoldemView>();
                     _activeViewComponent = sh;
                     sh.Initialize(this, _screenRoot, SelectedMode);
+                    break;
+                case GameId.BigOrSmall:
+                    var bs = _screenRoot.gameObject.AddComponent<BigOrSmallView>();
+                    _activeViewComponent = bs;
+                    bs.Initialize(this, _screenRoot, SelectedMode);
+                    break;
+                case GameId.RemoveOne:
+                    var ro = _screenRoot.gameObject.AddComponent<RemoveOneView>();
+                    _activeViewComponent = ro;
+                    ro.Initialize(this, _screenRoot, SelectedMode);
+                    break;
+                case GameId.KnightsTour:
+                    var kt = _screenRoot.gameObject.AddComponent<KnightsTourView>();
+                    _activeViewComponent = kt;
+                    kt.Initialize(this, _screenRoot, SelectedMode);
                     break;
             }
 

@@ -65,6 +65,20 @@ namespace MindArena.Core.Protocol
         public static string SniperHoldemNextHand() =>
             "{\"type\":\"game_action\",\"action\":{\"kind\":\"next_hand\"}}";
 
+        // 6. BigOrSmall actions
+        public static string BigOrSmallPickCard(int cardValue) =>
+            $"{{\"type\":\"game_action\",\"action\":{{\"kind\":\"pick_card\",\"card\":{cardValue}}}}}";
+
+        public static string BigOrSmallBet(bool predictBig, int betAmount) =>
+            $"{{\"type\":\"game_action\",\"action\":{{\"kind\":\"bet\",\"predictBig\":{(predictBig ? "true" : "false")},\"betAmount\":{betAmount}}}}}";
+
+        // 7. RemoveOne actions
+        public static string RemoveOneSubmitPair(int cardA, int cardB) =>
+            $"{{\"type\":\"game_action\",\"action\":{{\"kind\":\"submit_pair\",\"cardA\":{cardA},\"cardB\":{cardB}}}}}";
+
+        public static string RemoveOneChooseFinal(int chosenCard) =>
+            $"{{\"type\":\"game_action\",\"action\":{{\"kind\":\"choose_final\",\"card\":{chosenCard}}}}}";
+
         // Lightweight JSON field extractors (works cleanly in Unity without Newtonsoft)
         public static string ReadString(string json, string key, string fallback = "")
         {

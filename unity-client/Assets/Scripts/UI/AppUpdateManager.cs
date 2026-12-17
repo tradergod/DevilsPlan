@@ -27,7 +27,7 @@ namespace MindArena.UI
         public event Action<float, long, long> OnDownloadProgress;
         public event Action<bool, string> OnInstallTriggered;
 
-        public string CurrentVersion => string.IsNullOrWhiteSpace(Application.version) ? "0.4.0" : Application.version;
+        public string CurrentVersion => string.IsNullOrWhiteSpace(Application.version) ? "0.5.0" : Application.version;
 
         public void CheckForUpdates()
         {

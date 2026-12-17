@@ -855,6 +855,225 @@ class SniperHoldemSession {
   }
 }
 
+// ============================================================
+// 6. BigOrSmall Authoritative Fog-of-War Session (1:1)
+// ============================================================
+class BigOrSmallSession {
+  constructor() {
+    this.chips = [10, 10];
+    this.round = 1;
+    this.contester = 0;
+    this.phase = 'ContesterPickCard';
+    this.winner = -1;
+    this.remaining = [
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    ];
+    this.dealerDecks = [this._shuffledNine(), this._shuffledNine()];
+    this.dealerIdx = [0, 0];
+    this.dealerCard = this._drawDealer(0);
+    this.hiddenCard = -1;
+    this.history = [];
+  }
+
+  _shuffledNine() {
+    const a = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  _drawDealer(contesterId) {
+    const idx = this.dealerIdx[contesterId];
+    if (idx < this.dealerDecks[contesterId].length) {
+      this.dealerIdx[contesterId]++;
+      return this.dealerDecks[contesterId][idx];
+    }
+    return 5;
+  }
+
+  applyAction(seat, action) {
+    if (action.kind === 'pick_card') {
+      if (this.phase !== 'ContesterPickCard') return { ok: false, error: 'Not contester card phase' };
+      if (seat !== this.contester) return { ok: false, error: 'Not contester turn' };
+      const c = Number(action.card);
+      const pos = this.remaining[seat].indexOf(c);
+      if (pos < 0) return { ok: false, error: 'Card not available' };
+      this.remaining[seat].splice(pos, 1);
+      this.hiddenCard = c;
+      this.phase = 'BettorPredictAndBet';
+      return { ok: true };
+    }
+    if (action.kind === 'bet') {
+      if (this.phase !== 'BettorPredictAndBet') return { ok: false, error: 'Not betting phase' };
+      const bettor = 1 - this.contester;
+      if (seat !== bettor) return { ok: false, error: 'Not bettor turn' };
+      const amount = Number(action.betAmount);
+      if (!Number.isInteger(amount) || amount < 0 || amount > this.chips[bettor])
+        return { ok: false, error: 'Invalid bet amount' };
+      const predictBig = Boolean(action.predictBig);
+      const dealer = this.dealerCard;
+      const contCard = this.hiddenCard;
+      const isTie = contCard === dealer;
+      const isBig = contCard > dealer;
+      const correct = !isTie && ((predictBig && isBig) || (!predictBig && !isBig));
+
+      this.chips[this.contester] = Math.max(0, this.chips[this.contester] + (contCard - dealer));
+      if (!isTie) {
+        this.chips[bettor] = Math.max(0, this.chips[bettor] + (correct ? amount : -amount));
+      }
+      this.history.push({
+        round: this.round, contester: this.contester, bettor, dealer, contCard, predictBig, amount, isTie, correct,
+      });
+      this.hiddenCard = -1;
+
+      if (this.chips[0] <= 0 || this.chips[1] <= 0 || this.round >= 18) {
+        this.phase = 'Finished';
+        this.winner = this.chips[0] > this.chips[1] ? 0 : (this.chips[1] > this.chips[0] ? 1 : -2);
+      } else {
+        this.round++;
+        this.contester = 1 - this.contester;
+        this.dealerCard = this._drawDealer(this.contester);
+        this.phase = 'ContesterPickCard';
+      }
+      return { ok: true };
+    }
+    return { ok: false, error: 'Unknown BigOrSmall action' };
+  }
+
+  // ★ Fog-of-War: hiddenCard is NEVER leaked to bettor!
+  projectFor(seat) {
+    return {
+      gameId: 'BigOrSmall',
+      mySeat: seat,
+      round: this.round,
+      contester: this.contester,
+      phase: this.phase,
+      dealerCard: this.dealerCard,
+      chips: this.chips,
+      myRemaining: this.remaining[seat] || [],
+      opponentCardCount: (this.remaining[1 - seat] || []).length,
+      hiddenCardSubmitted: this.hiddenCard >= 0,
+      winner: this.winner,
+      history: this.history,
+    };
+  }
+}
+
+// ============================================================
+// 7. RemoveOne Authoritative Fog-of-War Session (2..7P)
+// ============================================================
+class RemoveOneSession {
+  constructor(playerCount = 2) {
+    const n = Math.max(2, Math.min(7, playerCount));
+    this.round = 1;
+    this.phase = 'SubmitTwoCards';
+    this.winner = -1;
+    this.players = Array.from({ length: n }, (_, i) => ({
+      seat: i,
+      points: 0,
+      survived: false,
+      hand: [1, 2, 3, 4, 5, 6, 7, 8],
+      cooldown: -1,
+      pendingPair: null,
+      pendingFinal: -1,
+    }));
+    this.history = [];
+  }
+
+  _active() { return this.players.filter(p => !p.survived); }
+
+  applyAction(seat, action) {
+    const p = this.players[seat];
+    if (!p || p.survived) return { ok: false, error: 'Invalid or survived player' };
+
+    if (action.kind === 'submit_pair') {
+      if (this.phase !== 'SubmitTwoCards') return { ok: false, error: 'Not submit_pair phase' };
+      const a = Number(action.cardA), b = Number(action.cardB);
+      if (a === b) return { ok: false, error: 'Must submit two distinct cards' };
+      const playable = p.hand.filter(c => c !== p.cooldown);
+      if (!playable.includes(a) || !playable.includes(b)) return { ok: false, error: 'Card consumed or on cooldown' };
+      p.pendingPair = [Math.min(a, b), Math.max(a, b)];
+      p.pendingFinal = -1;
+      if (this._active().every(ap => ap.pendingPair !== null)) {
+        this.phase = 'ChooseFinalOne';
+      }
+      return { ok: true };
+    }
+
+    if (action.kind === 'choose_final') {
+      if (this.phase !== 'ChooseFinalOne') return { ok: false, error: 'Not choose_final phase' };
+      const c = Number(action.card);
+      if (!p.pendingPair || !p.pendingPair.includes(c)) return { ok: false, error: 'Card not in submitted pair' };
+      p.pendingFinal = c;
+
+      if (this._active().every(ap => ap.pendingFinal >= 1)) {
+        const active = this._active();
+        const freq = new Map();
+        const finals = {};
+        for (const ap of active) {
+          finals[ap.seat] = ap.pendingFinal;
+          freq.set(ap.pendingFinal, (freq.get(ap.pendingFinal) || 0) + 1);
+        }
+        let bestCard = 99, winSeat = -1;
+        for (const ap of active) {
+          if (freq.get(ap.pendingFinal) === 1 && ap.pendingFinal < bestCard) {
+            bestCard = ap.pendingFinal;
+            winSeat = ap.seat;
+          }
+        }
+        if (winSeat >= 0) this.players[winSeat].points += bestCard;
+        for (const ap of active) {
+          const unchosen = ap.pendingPair[0] === ap.pendingFinal ? ap.pendingPair[1] : ap.pendingPair[0];
+          ap.hand = ap.hand.filter(x => x !== ap.pendingFinal);
+          ap.cooldown = unchosen;
+          ap.pendingPair = null;
+          ap.pendingFinal = -1;
+        }
+        if (this.round === 6 || this.round === 12) {
+          for (const ap of active) { ap.hand = [1, 2, 3, 4, 5, 6, 7, 8]; ap.cooldown = -1; }
+        }
+        this.history.push({ round: this.round, finals, winner: winSeat, winningCard: winSeat >= 0 ? bestCard : -1 });
+        if (this.round >= 18) {
+          this.phase = 'Finished';
+          const sorted = [...this.players].sort((x, y) => y.points - x.points);
+          this.winner = sorted[0].seat;
+        } else {
+          this.round++;
+          this.phase = 'SubmitTwoCards';
+        }
+      }
+      return { ok: true };
+    }
+    return { ok: false, error: 'Unknown RemoveOne action' };
+  }
+
+  projectFor(seat) {
+    const revealPairs = this.phase === 'ChooseFinalOne';
+    return {
+      gameId: 'RemoveOne',
+      mySeat: seat,
+      round: this.round,
+      phase: this.phase,
+      winner: this.winner,
+      players: this.players.map(p => ({
+        seat: p.seat,
+        points: p.points,
+        survived: p.survived,
+        cooldown: p.cooldown,
+        handCount: p.hand.length,
+        hand: p.seat === seat ? p.hand : null,
+        submittedPair: p.pendingPair !== null,
+        revealedPair: revealPairs ? p.pendingPair : (p.seat === seat ? p.pendingPair : null),
+        chosenFinal: p.pendingFinal >= 1,
+      })),
+      history: this.history,
+    };
+  }
+}
+
 function createSession(gameId, options = {}) {
   switch (gameId) {
     case 'WallGo2': return new WallGo2Session(options.playerCount || 2);
@@ -862,6 +1081,8 @@ function createSession(gameId, options = {}) {
     case 'PointGomoku': return new PointGomokuSession();
     case 'Gradation': return new GradationSession();
     case 'SniperHoldem': return new SniperHoldemSession(options.playerCount || 2);
+    case 'BigOrSmall': return new BigOrSmallSession();
+    case 'RemoveOne': return new RemoveOneSession(options.playerCount || 2);
     default: throw new Error(`Unsupported gameId: ${gameId}`);
   }
 }

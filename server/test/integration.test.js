@@ -163,12 +163,59 @@ async function run() {
     assert.strictEqual(curState.snipers.length, 2, 'Both players declared snipers');
     assert.ok(curState.players[1].hole[0] >= 1, 'Hole cards revealed at showdown');
     p0.ws.close(); p1.ws.close();
-    console.log('  [PASS 5/5] SniperHoldem authoritative Fog-of-War + betting + sniper showdown');
+    console.log('  [PASS 5/7] SniperHoldem authoritative Fog-of-War + betting + sniper showdown');
+  }
+
+  // 6. BigOrSmall live 2P Fog-of-War + BIG/SMALL Bet resolution test
+  {
+    const { p0, p1, s0 } = await setupTwoPlayerRoom(url, 'BigOrSmall');
+    assert.strictEqual(s0.state.phase, 'ContesterPickCard');
+    const dealer = s0.state.dealerCard;
+    const playCard = dealer < 10 ? 10 : 0;
+    p0.send({ type: 'game_action', action: { kind: 'pick_card', card: playCard } });
+    await p0.nextOfType('state_update');
+    const bView = await p1.nextOfType('state_update');
+    assert.strictEqual(bView.state.phase, 'BettorPredictAndBet');
+    assert.strictEqual(bView.state.hiddenCardSubmitted, true);
+    assert.strictEqual(bView.state.hiddenCard, undefined, 'Hidden contester card NEVER leaked to bettor');
+
+    p1.send({ type: 'game_action', action: { kind: 'bet', predictBig: playCard > dealer, betAmount: 3 } });
+    const r0 = await p0.nextOfType('state_update');
+    await p1.nextOfType('state_update');
+    assert.strictEqual(r0.state.history.length, 1);
+    assert.strictEqual(r0.state.history[0].correct, true);
+    assert.strictEqual(r0.state.chips[1], 13, 'Bettor wins +3 chips on correct prediction');
+    p0.ws.close(); p1.ws.close();
+    console.log('  [PASS 6/7] BigOrSmall authoritative Fog-of-War + BIG/SMALL bet payout');
+  }
+
+  // 7. RemoveOne live 2P Commit-Reveal + Unique Smallest + Cooldown test
+  {
+    const { p0, p1 } = await setupTwoPlayerRoom(url, 'RemoveOne');
+    p0.send({ type: 'game_action', action: { kind: 'submit_pair', cardA: 2, cardB: 5 } });
+    await p0.nextOfType('state_update');
+    const maskP1 = await p1.nextOfType('state_update');
+    assert.strictEqual(maskP1.state.players[0].revealedPair, null, 'P0 pair masked until all submit');
+
+    p1.send({ type: 'game_action', action: { kind: 'submit_pair', cardA: 2, cardB: 4 } });
+    const rev0 = await p0.nextOfType('state_update');
+    await p1.nextOfType('state_update');
+    assert.strictEqual(rev0.state.phase, 'ChooseFinalOne');
+    assert.deepStrictEqual(rev0.state.players[1].revealedPair, [2, 4], 'Both pairs revealed simultaneously');
+
+    p0.send({ type: 'game_action', action: { kind: 'choose_final', card: 5 } });
+    await p0.nextOfType('state_update'); await p1.nextOfType('state_update');
+    p1.send({ type: 'game_action', action: { kind: 'choose_final', card: 4 } });
+    const done = await p0.nextOfType('state_update'); await p1.nextOfType('state_update');
+    assert.strictEqual(done.state.players[1].points, 4, 'Smallest unique card (4) wins +4 points');
+    assert.strictEqual(done.state.players[0].cooldown, 2, 'Unchosen card (2) enters 1-round cooldown');
+    p0.ws.close(); p1.ws.close();
+    console.log('  [PASS 7/7] RemoveOne authoritative Commit-Reveal + smallest unique + cooldown');
   }
 
   wss.close();
   server.close();
-  console.log('\n=== ALL 5/5 AUTHORITATIVE LIVE WEBSOCKET TESTS PASSED ===');
+  console.log('\n=== ALL 7/7 AUTHORITATIVE LIVE WEBSOCKET TESTS PASSED ===');
 }
 
 run().catch((err) => {
