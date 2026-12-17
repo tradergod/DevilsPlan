@@ -11,12 +11,12 @@ on:
       release_tag:
         description: 'Release tag to build & attach Android APK (e.g. v0.1.0)'
         required: true
-        default: 'v0.1.0'
+        default: 'v0.4.0'
         type: string
 
 jobs:
   test-core-and-server:
-    name: Pure C# Core & Tablet Layout QA (869 Tests) & Authoritative WebSocket Server (5/5 Games)
+    name: Pure C# Core, Tablet Layout & 2.5D Art QA (947 Tests) & Authoritative WebSocket Server (5/5 Games)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

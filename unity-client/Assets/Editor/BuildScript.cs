@@ -43,7 +43,7 @@ namespace MindArena.Editor
                 GetCliArg("-appVersion"),
                 Environment.GetEnvironmentVariable("APP_VERSION"),
                 Environment.GetEnvironmentVariable("VERSION"),
-                "0.3.0");
+                "0.4.0");
             version = version.TrimStart('v', 'V');
 
             string outDir = Environment.GetEnvironmentVariable("APK_OUT_DIR");

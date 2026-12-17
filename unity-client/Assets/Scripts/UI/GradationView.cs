@@ -8,8 +8,9 @@ using UnityEngine.UI;
 namespace MindArena.UI
 {
     /// <summary>
-    /// Responsive Gradation View (7 symmetric shade cups).
-    /// Explicit childControlHeight layout guarantees zero overlap on both Setup (+/-) and Battle cup rows.
+    /// Responsive Gradation View (7 symmetric gothic shade chalices).
+    /// Displays QA-approved 2.5D Black / DarkGray / LightGray / White sealed chalices,
+    /// gilded leaf banner, wax-sealed postcard battle arena, and enlarged high-legibility typography.
     /// </summary>
     public sealed class GradationView : MonoBehaviour, IOnlineGameView
     {
@@ -22,7 +23,7 @@ namespace MindArena.UI
         private int _setupPlayer = 0;
         private string _roomCode = "";
         private int[] _draftCups = { 0, 1, 5, 5, 6, 6, 7 };
-        private string _status = "1~7번 대칭 명도 통에 오름차순 & 총합 30 이하로 배치하세요!";
+        private string _status = "1~7번 대칭 명도 성배에 오름차순 & 총합 30 이하로 배치하세요!";
 
         public void OnOnlineStateUpdate(string fullEnvelopeJson, int mySeat, string roomCode)
         {
@@ -36,7 +37,7 @@ namespace MindArena.UI
             if (sc.Length == 2) { _engine.Scores[0] = sc[0]; _engine.Scores[1] = sc[1]; }
             _status = string.IsNullOrEmpty(shade)
                 ? $"[방 {roomCode} · P{mySeat + 1}] R{round}/7 · 선공 P{leader + 1} · {phase}"
-                : $"[방 {roomCode} · P{mySeat + 1}] R{round}/7 · 선공 제출 색상: {shade} (대응 통 선택!)";
+                : $"[방 {roomCode} · P{mySeat + 1}] R{round}/7 · 선공 제출 색상: {shade} (대응 성배 선택!)";
             RebuildUI();
         }
 
@@ -62,7 +63,7 @@ namespace MindArena.UI
             if (_mode == MatchMode.VsAI)
             {
                 _engine.SubmitSetup(1, _engine.GenerateAISetup(_rng));
-                _status = "AI 7개 통 배치 완료! 내 7개 통(오름차순 · 합 ≤ 30)을 설정하세요.";
+                _status = "AI 7개 성배 배치 완료! 내 7개 성배(오름차순 · 합 ≤ 30)를 설정하세요.";
             }
             else
             {
@@ -71,21 +72,10 @@ namespace MindArena.UI
             RebuildUI();
         }
 
-        private static Color ShadeToColor(CupShade shade)
-        {
-            switch (shade)
-            {
-                case CupShade.Black: return new Color32(24, 26, 36, 255);
-                case CupShade.DarkGray: return new Color32(72, 78, 94, 255);
-                case CupShade.LightGray: return new Color32(138, 146, 164, 255);
-                default: return new Color32(236, 240, 248, 255);
-            }
-        }
-
         private void RebuildUI()
         {
             UIFactory.ClearChildren(_root);
-            var vbox = UIFactory.CreateVBox(_root, "GradVBox", 12f, 18);
+            var vbox = UIFactory.CreateVBox(_root, "GradVBox", 12f, 16);
             UIFactory.Stretch(vbox);
 
             string roomSuffix = _mode == MatchMode.OnlineMultiplayer && !string.IsNullOrEmpty(_roomCode) ? $" | 방 [{_roomCode}]" : "";
@@ -94,137 +84,209 @@ namespace MindArena.UI
                 () => _app.ReturnToLobby(this),
                 () => _app.ShowTutorial(GameId.Gradation));
 
-            var statusBar = UIFactory.CreatePanel(vbox, "StatusBar", UIFactory.PanelLight, stretch: false, raycast: false);
-            UIFactory.SetLayoutHeight(statusBar, 52f);
-            var st = UIFactory.CreateText(statusBar, _status, 20, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
-            UIFactory.Stretch(st.rectTransform, 14, 4);
+            UIFactory.CreateLeafBanner(vbox, "StatusBanner", _status, 25, UIFactory.Gold, height: 66f);
 
             if (_engine.Phase == GradationPhase.SetupCups)
             {
                 int sum = _draftCups.Sum();
                 var valCheck = GradationEngine.ValidateSetup(_draftCups);
-                var sumBar = UIFactory.CreatePanel(vbox, "SumBar", UIFactory.Panel, stretch: false, raycast: false);
-                UIFactory.SetLayoutHeight(sumBar, 50f);
+                var sumBar = UIFactory.CreateOrnamentalPanel(vbox, "SumBar", Color.white, stretch: false, raycast: false);
+                UIFactory.SetLayoutHeight(sumBar, 58f);
                 var sumTxt = UIFactory.CreateText(sumBar,
                     $"P{_setupPlayer + 1} 배치 합계: {sum} / 30   ({(valCheck.Ok ? "유효함 ✓" : valCheck.Message)})",
-                    22, valCheck.Ok ? UIFactory.Emerald : UIFactory.Crimson, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
-                UIFactory.Stretch(sumTxt.rectTransform, 12, 4);
+                    26, valCheck.Ok ? UIFactory.Emerald : UIFactory.Crimson, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 19);
+                UIFactory.AddTextShadow(sumTxt);
+                UIFactory.Stretch(sumTxt.rectTransform, 18, 6);
 
                 var shadeGuide = UIFactory.CreateText(vbox,
-                    "대칭 명도 구조: 1번=7번(검정) · 2번=6번(진회) · 3번=5번(연회) · 4번(흰색)",
-                    19, UIFactory.TextMuted, TextAnchor.MiddleCenter, FontStyle.Normal, bestFit: true);
-                UIFactory.SetLayoutHeight(shadeGuide, 34f);
+                    "대칭 명도 구조: 1=7(검정) · 2=6(진회) · 3=5(연회) · 4(흰색)",
+                    24, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 18);
+                UIFactory.AddTextShadow(shadeGuide);
+                UIFactory.SetLayoutHeight(shadeGuide, 40f);
 
-                // 7 Cup Editor Columns
-                var cupRow = UIFactory.CreateHBox(vbox, "SetupCups", 8f, 340f);
+                // 7 Gothic Chalice Editor Columns
+                var cupRow = UIFactory.CreateHBox(vbox, "SetupCups", 8f, 386f);
                 for (int i = 0; i < GradationEngine.CupCount; i++)
                 {
                     int idx = i;
                     var shade = GradationEngine.GetShade(idx);
-                    var col = UIFactory.CreateVBox(cupRow, $"Cup_{i}", 10f, 8);
+                    var col = UIFactory.CreateVBox(cupRow, $"Cup_{i}", 8f, 6);
                     var bgImg = col.gameObject.AddComponent<Image>();
-                    bgImg.color = ShadeToColor(shade);
+                    var frameSp = ArtLibrary.PanelFrame9Slice;
+                    if (frameSp != null)
+                    {
+                        bgImg.sprite = frameSp;
+                        bgImg.type = Image.Type.Sliced;
+                        bgImg.color = Color.white;
+                    }
+                    else
+                    {
+                        bgImg.color = UIFactory.Panel;
+                    }
                     bgImg.raycastTarget = false;
-                    Color tcol = shade == CupShade.White ? UIFactory.TextDark : UIFactory.TextMain;
 
-                    var hdr = UIFactory.CreateText(col, $"{i + 1}번", 20, tcol, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+                    var hdr = UIFactory.CreateText(col, $"{i + 1}번", 23, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 17);
+                    UIFactory.AddTextShadow(hdr);
                     UIFactory.SetLayoutHeight(hdr, 34f);
 
-                    UIFactory.CreateButton(col, "+", UIFactory.Blue, UIFactory.TextMain, () => ChangeDraft(idx, +1), 28, 66f);
+                    UIFactory.CreateButton(col, "+", UIFactory.Blue, UIFactory.TextMain, () => ChangeDraft(idx, +1), 34, 68f);
 
-                    var valT = UIFactory.CreateText(col, _draftCups[idx].ToString(), 44,
-                        shade == CupShade.White ? UIFactory.TextDark : UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
-                    UIFactory.SetLayoutHeight(valT, preferred: 96f, min: 70f, flexible: 1f);
+                    // Sculpted 2.5D Sealed Chalice with big outlined number overlaid cleanly
+                    var chaliceRt = UIFactory.CreateImage(col, "ChaliceSprite", ArtLibrary.GetGradationCup(shade), Color.white,
+                        stretch: false, raycast: false, sliced: false, preserveAspect: true);
+                    UIFactory.SetLayoutHeight(chaliceRt, preferred: 162f, min: 120f, flexible: 1f);
 
-                    UIFactory.CreateButton(col, "-", UIFactory.PanelLight, UIFactory.TextMain, () => ChangeDraft(idx, -1), 28, 66f);
+                    Color numCol = shade == CupShade.White ? UIFactory.TextDark : UIFactory.Gold;
+                    var valT = UIFactory.CreateText(chaliceRt, _draftCups[idx].ToString(), 54, numCol,
+                        TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 28);
+                    if (shade != CupShade.White) UIFactory.AddTextOutline(valT, new Color32(6, 8, 12, 245), 2.4f);
+                    UIFactory.Stretch(valT.rectTransform, 4, 4);
+
+                    UIFactory.CreateButton(col, "-", UIFactory.PanelLight, UIFactory.TextMain, () => ChangeDraft(idx, -1), 34, 68f);
                 }
 
-                // Spacer pushes action buttons cleanly without overlapping
                 var spacer = new GameObject("Spacer", typeof(RectTransform), typeof(LayoutElement));
                 spacer.transform.SetParent(vbox, false);
-                UIFactory.SetLayoutHeight(spacer.transform, preferred: 40f, min: 10f, flexible: 1f);
+                UIFactory.SetLayoutHeight(spacer.transform, preferred: 24f, min: 8f, flexible: 1f);
 
                 UIFactory.CreateButton(vbox, "추천 전략 배치 자동 세팅 (합 30)", UIFactory.Purple, UIFactory.TextMain, () =>
                 {
                     _draftCups = _engine.GenerateAISetup(_rng);
                     RebuildUI();
-                }, 23, 74f);
+                }, 27, 82f);
 
                 var okBtn = UIFactory.CreateButton(vbox, $"P{_setupPlayer + 1} 비밀 배치 확정",
                     valCheck.Ok ? UIFactory.Gold : UIFactory.Panel, valCheck.Ok ? UIFactory.TextDark : UIFactory.TextMuted,
-                    valCheck.Ok ? OnConfirmSetup : null, 25, 84f);
+                    valCheck.Ok ? OnConfirmSetup : null, 29, 88f);
                 okBtn.interactable = valCheck.Ok;
                 return;
             }
 
-            // Battle Arena Display (flex height)
-            var arena = UIFactory.CreatePanel(vbox, "Arena", UIFactory.Panel, stretch: false, raycast: false);
-            UIFactory.SetLayoutHeight(arena, preferred: 440f, min: 280f, flexible: 1f);
-            var av = UIFactory.CreateVBox(arena, "ArenaVBox", 14f, 20);
+            // Battle Arena Display framed as a Gilded Postcard (엽서/초대장 with Devil Wax Seal)
+            var arena = UIFactory.CreatePostcardPanel(vbox, "Arena", stretch: false, raycast: false);
+            UIFactory.SetLayoutHeight(arena, preferred: 460f, min: 300f, flexible: 1f);
+            var av = UIFactory.CreateVBox(arena, "ArenaVBox", 14f, 34);
             UIFactory.Stretch(av);
 
             var pendingShade = _engine.GetPendingLeaderShade();
             if (pendingShade.HasValue)
             {
-                var pCup = UIFactory.CreatePanel(av, "PendingCup", ShadeToColor(pendingShade.Value), stretch: false, raycast: false);
-                UIFactory.SetLayoutHeight(pCup, preferred: 180f, min: 130f, flexible: 1f);
-                var pt = UIFactory.CreateText(pCup,
-                    $"선공 P{_engine.LeaderId + 1} 제출 통 색상:\n{GradationEngine.GetShadeLabel(pendingShade.Value)}  [숫자 비공개 ?]",
-                    26, pendingShade.Value == CupShade.White ? UIFactory.TextDark : UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+                var pRow = UIFactory.CreateHBox(av, "PendingRow", 16f, 220f);
+                var pCup = UIFactory.CreateImage(pRow, "PendingCup", ArtLibrary.GetGradationCup(pendingShade.Value), Color.white,
+                    stretch: false, raycast: false, sliced: false, preserveAspect: true);
+                var cupLe = pCup.gameObject.AddComponent<LayoutElement>();
+                cupLe.minWidth = 200f;
+                cupLe.preferredWidth = 220f;
+                cupLe.flexibleWidth = 0f;
+
+                var qTxt = UIFactory.CreateText(pCup, "?", 64,
+                    pendingShade.Value == CupShade.White ? UIFactory.TextDark : UIFactory.Gold,
+                    TextAnchor.MiddleCenter, FontStyle.Bold);
+                if (pendingShade.Value != CupShade.White) UIFactory.AddTextOutline(qTxt, null, 2.5f);
+                UIFactory.Stretch(qTxt.rectTransform, 6, 6);
+
+                var infoBox = UIFactory.CreateOrnamentalPanel(pRow, "PendingInfo", Color.white, stretch: false, raycast: false);
+                var infoLe = infoBox.gameObject.AddComponent<LayoutElement>();
+                infoLe.flexibleWidth = 1f;
+                var pt = UIFactory.CreateText(infoBox,
+                    $"선공 P{_engine.LeaderId + 1} 제출 성배:\n{GradationEngine.GetShadeLabel(pendingShade.Value)}\n[숫자 비공개 ?]",
+                    30, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 20);
+                UIFactory.AddTextShadow(pt);
                 UIFactory.Stretch(pt.rectTransform, 18, 12);
             }
             else if (_engine.History.Count > 0)
             {
                 var last = _engine.History.Last();
                 string wStr = last.RoundWinnerId == -1 ? "무승부!" : $"P{last.RoundWinnerId + 1} 승리 (+1점)";
-                var resBox = UIFactory.CreatePanel(av, "LastResult", UIFactory.PanelLight, stretch: false, raycast: false);
-                UIFactory.SetLayoutHeight(resBox, preferred: 180f, min: 130f, flexible: 1f);
+                var resBox = UIFactory.CreateOrnamentalPanel(av, "LastResult", Color.white, stretch: false, raycast: false);
+                UIFactory.SetLayoutHeight(resBox, preferred: 210f, min: 150f, flexible: 1f);
                 var lt = UIFactory.CreateText(resBox,
-                    $"직전 R{last.RoundNumber} 개봉 결과:\n선공 P{last.LeaderId + 1} [{last.LeaderValue}]  VS  후공 P{1 - last.LeaderId + 1} [{last.DefenderValue}]  →  {wStr}",
-                    24, UIFactory.Emerald, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
-                UIFactory.Stretch(lt.rectTransform, 18, 12);
+                    $"직전 R{last.RoundNumber} 성배 개봉 결과:\n선공 P{last.LeaderId + 1} [{last.LeaderValue}]  VS  후공 P{1 - last.LeaderId + 1} [{last.DefenderValue}]\n→  {wStr}",
+                    29, UIFactory.Emerald, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 21);
+                UIFactory.AddTextShadow(lt);
+                UIFactory.Stretch(lt.rectTransform, 22, 16);
             }
             else
             {
-                var waitBox = UIFactory.CreatePanel(av, "WaitBox", UIFactory.PanelLight, stretch: false, raycast: false);
-                UIFactory.SetLayoutHeight(waitBox, preferred: 180f, min: 130f, flexible: 1f);
-                var wt = UIFactory.CreateText(waitBox, $"라운드 1 시작! 선공 P{_engine.LeaderId + 1}이 제출할 통을 고르세요.",
-                    24, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Normal, bestFit: true);
-                UIFactory.Stretch(wt.rectTransform, 18, 12);
+                var waitBox = UIFactory.CreateOrnamentalPanel(av, "WaitBox", Color.white, stretch: false, raycast: false);
+                UIFactory.SetLayoutHeight(waitBox, preferred: 210f, min: 150f, flexible: 1f);
+                var wt = UIFactory.CreateText(waitBox, $"라운드 1 시작!\n선공 P{_engine.LeaderId + 1}이 제출할 성배를 고르세요.",
+                    29, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 21);
+                UIFactory.AddTextShadow(wt);
+                UIFactory.Stretch(wt.rectTransform, 22, 16);
             }
 
             // History summary
             string histLine = string.Join("  |  ", _engine.History.Select(h => $"R{h.RoundNumber}: {h.LeaderValue}v{h.DefenderValue}"));
-            var hl = UIFactory.CreateText(av, string.IsNullOrEmpty(histLine) ? "개봉 기록 대기 중..." : histLine,
-                20, UIFactory.TextMuted, TextAnchor.MiddleCenter, FontStyle.Normal, bestFit: true);
-            UIFactory.SetLayoutHeight(hl, 54f);
+            var hl = UIFactory.CreateText(av, string.IsNullOrEmpty(histLine) ? "성배 개봉 기록 대기 중..." : histLine,
+                24, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 18);
+            UIFactory.AddTextShadow(hl);
+            UIFactory.SetLayoutHeight(hl, 56f);
 
             if (_engine.Phase == GradationPhase.Finished)
             {
                 string endStr = _engine.WinnerId == -2 ? "7라운드 동점! 재대결 필요" : $"최종 승리: P{_engine.WinnerId + 1} ({_engine.Scores[0]}:{_engine.Scores[1]})";
-                UIFactory.CreateButton(vbox, endStr + " — 다시 하기", UIFactory.Emerald, UIFactory.TextDark, StartMatch, 26, 92f);
+                UIFactory.CreateButton(vbox, endStr + " — 다시 하기", UIFactory.Emerald, UIFactory.TextDark, StartMatch, 29, 96f);
                 return;
             }
 
-            // Active Actor's 7 Cups
+            // Active Actor's 7 Sculpted Gothic Chalices
             int actor = _engine.Phase == GradationPhase.LeaderPick ? _engine.LeaderId : (1 - _engine.LeaderId);
             var myCups = _engine.GetOwnCups(actor);
             var turnBanner = UIFactory.CreateText(vbox,
                 $"현재 선택 차례: P{actor + 1} ({(_engine.Phase == GradationPhase.LeaderPick ? "선공 제출" : "후공 대응")})",
-                22, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
-            UIFactory.SetLayoutHeight(turnBanner, 42f);
+                27, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 20);
+            UIFactory.AddTextShadow(turnBanner);
+            UIFactory.SetLayoutHeight(turnBanner, 46f);
 
-            var pickRow = UIFactory.CreateHBox(vbox, "PickCups", 8f, 220f);
+            var pickRow = UIFactory.CreateHBox(vbox, "PickCups", 8f, 250f);
             for (int i = 0; i < GradationEngine.CupCount; i++)
             {
                 int idx = i;
                 bool used = _engine.IsCupUsed(actor, idx);
                 var shade = GradationEngine.GetShade(idx);
-                Color bg = used ? UIFactory.Panel : ShadeToColor(shade);
+
+                var btnGo = new GameObject($"PickCup_{i}", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+                btnGo.transform.SetParent(pickRow, false);
+                var le = btnGo.GetComponent<LayoutElement>();
+                le.minHeight = 250f;
+                le.preferredHeight = 250f;
+
+                var bg = btnGo.GetComponent<Image>();
+                bg.sprite = ArtLibrary.PanelFrame9Slice;
+                bg.type = bg.sprite != null ? Image.Type.Sliced : Image.Type.Simple;
+                bg.color = used ? new Color32(110, 114, 128, 180) : Color.white;
+                bg.raycastTarget = true;
+
+                var btn = btnGo.GetComponent<Button>();
+                btn.targetGraphic = bg;
+                btn.interactable = !used;
+                if (!used) btn.onClick.AddListener(() => OnPickCup(actor, idx));
+
+                // Top slot number
+                var topNum = UIFactory.CreateText(btnGo.transform, $"{i + 1}번", 22, used ? UIFactory.TextMuted : UIFactory.Gold,
+                    TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 16);
+                topNum.rectTransform.anchorMin = new Vector2(0.08f, 0.80f);
+                topNum.rectTransform.anchorMax = new Vector2(0.92f, 0.96f);
+                topNum.rectTransform.offsetMin = Vector2.zero;
+                topNum.rectTransform.offsetMax = Vector2.zero;
+
+                // Sculpted chalice sprite
+                var cupImg = UIFactory.CreateImage(btnGo.transform, "CupSprite", ArtLibrary.GetGradationCup(shade),
+                    used ? new Color32(100, 104, 116, 130) : Color.white,
+                    stretch: false, raycast: false, sliced: false, preserveAspect: true);
+                cupImg.anchorMin = new Vector2(0.06f, 0.10f);
+                cupImg.anchorMax = new Vector2(0.94f, 0.80f);
+                cupImg.offsetMin = Vector2.zero;
+                cupImg.offsetMax = Vector2.zero;
+
+                // Huge crisp number overlaid cleanly on chalice
                 Color tc = used ? UIFactory.TextMuted : (shade == CupShade.White ? UIFactory.TextDark : UIFactory.Gold);
-                string lbl = used ? $"{i + 1}번\n사용됨" : $"{i + 1}번\n[{myCups[idx]}]";
-                var b = UIFactory.CreateButton(pickRow, lbl, bg, tc, used ? null : () => OnPickCup(actor, idx), 24, 220f);
-                b.interactable = !used;
+                string lbl = used ? "사용" : myCups[idx].ToString();
+                var numTxt = UIFactory.CreateText(cupImg, lbl, used ? 24 : 50, tc,
+                    TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 18);
+                if (!used && shade != CupShade.White) UIFactory.AddTextOutline(numTxt, new Color32(6, 8, 12, 245), 2.4f);
+                UIFactory.Stretch(numTxt.rectTransform, 4, 4);
             }
         }
 
@@ -242,7 +304,7 @@ namespace MindArena.UI
                 if (!check.Ok) { _status = check.Message; RebuildUI(); return; }
                 _app.NetClient.SendJson(NetProtocol.GradationSetup(_draftCups));
                 _engine.SubmitSetup(_setupPlayer, _draftCups);
-                _status = "7개 통 비밀 배치 서버 전송 완료 — 상대 배치 대기 중...";
+                _status = "7개 성배 비밀 배치 서버 전송 완료 — 상대 배치 대기 중...";
                 RebuildUI();
                 return;
             }
@@ -256,7 +318,7 @@ namespace MindArena.UI
             }
             else
             {
-                _status = "7라운드 대결 개시!";
+                _status = "7라운드 성배 대결 개시!";
                 MaybeRunAI();
             }
             RebuildUI();
@@ -267,7 +329,7 @@ namespace MindArena.UI
             if (_mode == MatchMode.OnlineMultiplayer && _app.NetClient.IsConnected)
             {
                 _app.NetClient.SendJson(NetProtocol.GradationPickCup(cupIdx));
-                _status = $"{cupIdx + 1}번 통 제출 전송 완료 — 서버 판정 대기 중...";
+                _status = $"{cupIdx + 1}번 성배 제출 전송 완료 — 서버 판정 대기 중...";
                 RebuildUI();
                 return;
             }
@@ -296,7 +358,7 @@ namespace MindArena.UI
                 {
                     int c = _engine.ChooseAILeaderCup(1, _rng);
                     _engine.LeaderSelectCup(1, c);
-                    _status = $"AI(선공)가 {GradationEngine.GetShadeLabel(GradationEngine.GetShade(c))} 통을 냈습니다! 대응 통을 선택하세요.";
+                    _status = $"AI(선공)가 {GradationEngine.GetShadeLabel(GradationEngine.GetShade(c))} 성배를 냈습니다! 대응 성배를 선택하세요.";
                     break;
                 }
                 else if (_engine.Phase == GradationPhase.DefenderPick && _engine.LeaderId == 0)

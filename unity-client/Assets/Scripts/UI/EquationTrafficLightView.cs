@@ -8,8 +8,9 @@ using UnityEngine.UI;
 namespace MindArena.UI
 {
     /// <summary>
-    /// Responsive Equation Traffic Light View with scrollable full guess history,
-    /// zero overlapping tiles, and crisp Regular/Bold typography across phones & tablets.
+    /// Responsive Equation Traffic Light View with Diablo/WoW carved alchemy rune stone tablets,
+    /// gilded autumn-leaf status banner, ancient parchment rules scroll (족자),
+    /// scrollable full guess history, and enlarged high-legibility keypad & typography.
     /// </summary>
     public sealed class EquationTrafficLightView : MonoBehaviour, IOnlineGameView
     {
@@ -83,59 +84,68 @@ namespace MindArena.UI
                 () => _app.ReturnToLobby(this),
                 () => _app.ShowTutorial(GameId.EquationTrafficLight));
 
-            var statusBar = UIFactory.CreatePanel(vbox, "StatusBar", UIFactory.PanelLight, stretch: false, raycast: false);
-            UIFactory.SetLayoutHeight(statusBar, 50f);
-            var st = UIFactory.CreateText(statusBar, _status, 20, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
-            UIFactory.Stretch(st.rectTransform, 12, 4);
+            UIFactory.CreateLeafBanner(vbox, "StatusBanner", _status, 25, UIFactory.Gold, height: 64f);
 
-            // Current 9-tile input preview
-            var previewRow = UIFactory.CreateHBox(vbox, "PreviewRow", 8f, 92f);
+            // Current 9-tile carved obsidian alchemy rune preview
+            var previewRow = UIFactory.CreateHBox(vbox, "PreviewRow", 6f, 100f);
+            var neutralRune = ArtLibrary.EquationRuneNeutral;
             for (int i = 0; i < EquationTrafficLightEngine.EquationLength; i++)
             {
                 string ch = i < _buffer.Length ? _buffer[i].ToString() : "";
                 bool filled = i < _buffer.Length;
-                var tile = UIFactory.CreatePanel(previewRow, $"Slot_{i}", filled ? new Color32(44, 58, 86, 255) : UIFactory.PanelLight, stretch: false, raycast: false);
-                var t = UIFactory.CreateText(tile, ch, 36, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+                var tile = neutralRune != null
+                    ? UIFactory.CreateImage(previewRow, $"Slot_{i}", neutralRune,
+                        filled ? new Color32(255, 240, 200, 255) : Color.white, stretch: false, raycast: false)
+                    : UIFactory.CreatePanel(previewRow, $"Slot_{i}", filled ? new Color32(44, 58, 86, 255) : UIFactory.PanelLight, stretch: false, raycast: false);
+                var t = UIFactory.CreateText(tile, ch, 46, filled ? UIFactory.Gold : UIFactory.TextMain,
+                    TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 24);
+                UIFactory.AddTextOutline(t);
                 UIFactory.Stretch(t.rectTransform, 4, 4);
             }
 
-            // Scrollable History / Setup Guide container (fills remaining height cleanly)
-            var histPanel = UIFactory.CreatePanel(vbox, "HistPanel", UIFactory.Panel, stretch: false, raycast: false);
-            UIFactory.SetLayoutHeight(histPanel, preferred: 580f, min: 340f, flexible: 1f);
-            var (_, hv) = UIFactory.CreateScrollView(histPanel, "HistScroll", 10f, 14);
+            // Scrollable History / Ancient Scroll Setup Guide container
+            var histPanel = UIFactory.CreateOrnamentalPanel(vbox, "HistPanel", Color.white, stretch: false, raycast: false);
+            UIFactory.SetLayoutHeight(histPanel, preferred: 540f, min: 320f, flexible: 1f);
+            var (_, hv) = UIFactory.CreateScrollView(histPanel, "HistScroll", 12f, 20);
 
             if (_engine.Phase == EquationPhase.SetupSecrets)
             {
-                var guide = UIFactory.CreateText(hv,
+                UIFactory.CreateScrollCard(hv, "SetupRulesScroll",
                     "■ 정답 등식 작성 규칙\n• 정확히 9칸, 참인 등식 ('=' 1개 이상 필수)\n• 기호 연속 불가 / 0으로 시작하는 다자리 수(05) 불가\n• 예시: 2^5-16=16  |  12*4-8=40  |  3^3-12=15",
-                    22, UIFactory.TextMuted, TextAnchor.UpperLeft);
-                UIFactory.SetLayoutHeight(guide, 168f);
+                    fontSize: 25, preferredHeight: 248f, minHeight: 210f, flexible: 0f,
+                    align: TextAnchor.MiddleLeft, style: FontStyle.Bold);
 
                 UIFactory.CreateButton(hv, "유효 9칸 정답 수식 랜덤 자동 입력", UIFactory.Purple, UIFactory.TextMain, () =>
                 {
                     _buffer = _engine.GenerateAISecret(_rng);
                     RebuildUI();
-                }, 24, 74f);
+                }, 27, 82f);
             }
             else
             {
                 var myHist = _engine.History[_activeLocalPlayer];
                 var title = UIFactory.CreateText(hv, $"P{_activeLocalPlayer + 1} 추측 기록 ({myHist.Count}회 · 초록=위치일치 / 노랑=포함 / 빨강=없음)",
-                    20, UIFactory.TextMuted, TextAnchor.MiddleLeft, FontStyle.Normal, bestFit: true);
-                UIFactory.SetLayoutHeight(title, 34f);
+                    24, UIFactory.Gold, TextAnchor.MiddleLeft, FontStyle.Bold, bestFit: true, minBestFit: 18);
+                UIFactory.AddTextShadow(title);
+                UIFactory.SetLayoutHeight(title, 40f);
 
-                // Show newest turns first or full history cleanly scrollable
                 foreach (var rec in myHist.AsEnumerable().Reverse())
                 {
-                    var row = UIFactory.CreateHBox(hv, $"Rec_{rec.TurnNumber}", 6f, 68f);
+                    var row = UIFactory.CreateHBox(hv, $"Rec_{rec.TurnNumber}", 6f, 78f);
                     for (int i = 0; i < EquationTrafficLightEngine.EquationLength; i++)
                     {
-                        Color bg = rec.Feedback[i] == TrafficLightColor.Green ? new Color32(28, 132, 74, 255)
-                            : (rec.Feedback[i] == TrafficLightColor.Yellow ? new Color32(174, 126, 22, 255)
+                        var fb = rec.Feedback[i];
+                        var sp = ArtLibrary.GetEquationRune(fb);
+                        Color fallbackBg = fb == TrafficLightColor.Green ? new Color32(28, 132, 74, 255)
+                            : (fb == TrafficLightColor.Yellow ? new Color32(174, 126, 22, 255)
                             : new Color32(132, 36, 46, 255));
-                        var cell = UIFactory.CreatePanel(row, $"C_{i}", bg, stretch: false, raycast: false);
-                        var ct = UIFactory.CreateText(cell, rec.Guess[i].ToString(), 30, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
-                        UIFactory.Stretch(ct.rectTransform, 2, 2);
+                        var cell = sp != null
+                            ? UIFactory.CreateImage(row, $"C_{i}", sp, Color.white, stretch: false, raycast: false)
+                            : UIFactory.CreatePanel(row, $"C_{i}", fallbackBg, stretch: false, raycast: false);
+                        var ct = UIFactory.CreateText(cell, rec.Guess[i].ToString(), 38, UIFactory.TextMain,
+                            TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 22);
+                        UIFactory.AddTextOutline(ct, new Color32(8, 10, 14, 245), 2.0f);
+                        UIFactory.Stretch(ct.rectTransform, 4, 4);
                     }
                 }
             }
@@ -145,11 +155,11 @@ namespace MindArena.UI
                 string resMsg = _engine.WinnerId == -2
                     ? "동시 정답 무승부! 재경기를 진행하세요!"
                     : $"P{_engine.WinnerId + 1} 최종 승리! (P1={_engine.RevealSecret(0)} / P2={_engine.RevealSecret(1)})";
-                UIFactory.CreateButton(vbox, resMsg + "\n[터치하여 새 게임]", UIFactory.Emerald, UIFactory.TextDark, StartMatch, 23, 108f);
+                UIFactory.CreateButton(vbox, resMsg + "\n[터치하여 새 게임]", UIFactory.Emerald, UIFactory.TextDark, StartMatch, 26, 114f);
                 return;
             }
 
-            // Custom 18-key Equation Keypad
+            // Custom 18-key Equation Keypad with big sculpted RPG buttons
             string[][] keypadRows =
             {
                 new[] { "1", "2", "3", "4", "5", "+" },
@@ -158,17 +168,17 @@ namespace MindArena.UI
             };
             foreach (var krow in keypadRows)
             {
-                var hr = UIFactory.CreateHBox(vbox, "KeyRow", 8f, 78f);
+                var hr = UIFactory.CreateHBox(vbox, "KeyRow", 8f, 84f);
                 foreach (var key in krow)
                 {
                     string k = key;
                     Color kbg = (k == "⌫" || k == "초기화") ? UIFactory.Crimson : (char.IsDigit(k[0]) ? UIFactory.PanelLight : UIFactory.Blue);
-                    UIFactory.CreateButton(hr, k, kbg, UIFactory.TextMain, () => OnKeyTap(k), 26, 78f);
+                    UIFactory.CreateButton(hr, k, kbg, UIFactory.TextMain, () => OnKeyTap(k), k == "초기화" ? 24 : 32, 84f);
                 }
             }
 
             string submitLbl = _engine.Phase == EquationPhase.SetupSecrets ? "비밀 정답 수식 확정" : "9칸 추측 제출 (문법 자유!)";
-            UIFactory.CreateButton(vbox, submitLbl, UIFactory.Gold, UIFactory.TextDark, OnSubmit, 25, 82f);
+            UIFactory.CreateButton(vbox, submitLbl, UIFactory.Gold, UIFactory.TextDark, OnSubmit, 28, 88f);
         }
 
         private void OnKeyTap(string key)

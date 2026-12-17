@@ -12,7 +12,8 @@ namespace MindArena.UI
 {
     /// <summary>
     /// Root Unity entry point. Boots responsive Phone & Tablet (Portrait/Landscape, SafeArea, Expand)
-    /// Lobby, GitHub Release Auto-Updater, Online Multiplayer router, Visual/Animated Tutorials, and all 5 MVP Game Views.
+    /// Dark-Fantasy Lobby, GitHub Release Auto-Updater, Online Multiplayer router, Visual/Animated Tutorials,
+    /// and all 5 MVP Game Views with Diablo/WoW-grade 2.5D art assets and enlarged high-legibility typography.
     /// </summary>
     public sealed class MindArenaApp : MonoBehaviour
     {
@@ -133,11 +134,20 @@ namespace MindArena.UI
             scaler.referenceResolution = new Vector2(ResponsiveLayoutMath.ReferenceWidth, ResponsiveLayoutMath.ReferenceHeight);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
-            // Full-bleed dark backdrop (non-raycast) for wide tablets & notched devices
-            UIFactory.CreatePanel(_canvasRoot, "FullBackdrop", UIFactory.BgBackdrop, stretch: true, raycast: false);
+            // Full-bleed atmospheric gothic obsidian & gold chamber backdrop
+            var bgSprite = ArtLibrary.LobbyBackdrop;
+            if (bgSprite != null)
+            {
+                UIFactory.CreateImage(_canvasRoot, "FullBackdrop", bgSprite, new Color32(220, 220, 228, 255),
+                    stretch: true, raycast: false, sliced: false, preserveAspect: false);
+            }
+            else
+            {
+                UIFactory.CreatePanel(_canvasRoot, "FullBackdrop", UIFactory.BgBackdrop, stretch: true, raycast: false);
+            }
 
-            // Responsive centered SafeArea ContentFrame (max width 1080px in canvas units)
-            _screenRoot = UIFactory.CreatePanel(_canvasRoot, "ScreenRoot", UIFactory.BgDark, stretch: true, raycast: false);
+            // Responsive centered SafeArea ContentFrame (semi-transparent dark veil so dungeon backdrop breathes cleanly)
+            _screenRoot = UIFactory.CreatePanel(_canvasRoot, "ScreenRoot", new Color32(10, 12, 20, 186), stretch: true, raycast: false);
         }
 
         public void ShowLobby()
@@ -151,28 +161,40 @@ namespace MindArena.UI
             OnlineSeat = -1;
             UIFactory.ClearChildren(_screenRoot);
 
-            var (_, vbox) = UIFactory.CreateScrollView(_screenRoot, "LobbyScroll", 16f, 26);
+            var (_, vbox) = UIFactory.CreateScrollView(_screenRoot, "LobbyScroll", 16f, 22);
 
-            // Header Banner
-            var banner = UIFactory.CreatePanel(vbox, "Header", UIFactory.Panel, stretch: false, raycast: false);
-            UIFactory.SetLayoutHeight(banner, 152f);
+            // Hero Header Banner using Gilded Leaf & Vine Banner + Sculpted Horned Devil Emblem
+            var banner = UIFactory.CreateImage(vbox, "Header", ArtLibrary.CardLeafBanner, Color.white,
+                stretch: false, raycast: false, sliced: false, preserveAspect: false);
+            UIFactory.SetLayoutHeight(banner, 206f);
 
-            var title = UIFactory.CreateText(banner, "MIND ARENA : DEVIL'S TABLE", 38, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
-            title.rectTransform.anchorMin = new Vector2(0, 0.46f);
-            title.rectTransform.anchorMax = new Vector2(1, 0.92f);
-            title.rectTransform.offsetMin = new Vector2(18, 0);
-            title.rectTransform.offsetMax = new Vector2(-18, 0);
+            var emblem = UIFactory.CreateImage(banner, "DevilEmblem", ArtLibrary.DevilEmblem, Color.white,
+                stretch: false, raycast: false, sliced: false, preserveAspect: true);
+            emblem.anchorMin = new Vector2(0.06f, 0.14f);
+            emblem.anchorMax = new Vector2(0.22f, 0.86f);
+            emblem.offsetMin = Vector2.zero;
+            emblem.offsetMax = Vector2.zero;
 
-            var sub = UIFactory.CreateText(banner, $"v{Updater.CurrentVersion} — 5대 두뇌 서바이벌 멀티플레이어 (AI · 로컬 · 온라인)", 20, UIFactory.TextMuted, TextAnchor.MiddleCenter, FontStyle.Normal, bestFit: true);
-            sub.rectTransform.anchorMin = new Vector2(0, 0.08f);
-            sub.rectTransform.anchorMax = new Vector2(1, 0.46f);
-            sub.rectTransform.offsetMin = new Vector2(18, 0);
-            sub.rectTransform.offsetMax = new Vector2(-18, 0);
+            var title = UIFactory.CreateText(banner, "MIND ARENA : DEVIL'S TABLE", 44, UIFactory.Gold,
+                TextAnchor.MiddleLeft, FontStyle.Bold, bestFit: true, minBestFit: 26);
+            UIFactory.AddTextShadow(title, 2.2f, -2.2f);
+            title.rectTransform.anchorMin = new Vector2(0.24f, 0.48f);
+            title.rectTransform.anchorMax = new Vector2(0.92f, 0.88f);
+            title.rectTransform.offsetMin = Vector2.zero;
+            title.rectTransform.offsetMax = Vector2.zero;
+
+            var sub = UIFactory.CreateText(banner, $"v{Updater.CurrentVersion}  ·  5대 두뇌 서바이벌 (AI · 로컬 · 온라인)", 25,
+                UIFactory.TextMain, TextAnchor.MiddleLeft, FontStyle.Bold, bestFit: true, minBestFit: 19);
+            UIFactory.AddTextShadow(sub, 1.4f, -1.4f);
+            sub.rectTransform.anchorMin = new Vector2(0.24f, 0.14f);
+            sub.rectTransform.anchorMax = new Vector2(0.92f, 0.48f);
+            sub.rectTransform.offsetMin = Vector2.zero;
+            sub.rectTransform.offsetMax = Vector2.zero;
 
             // Auto-Update Status & Action Bar
             var updCheck = Updater.LastCheck;
             bool hasNew = updCheck != null && updCheck.Success && updCheck.UpdateAvailable;
-            var updRow = UIFactory.CreateHBox(vbox, "UpdateRow", 10f, 64f);
+            var updRow = UIFactory.CreateHBox(vbox, "UpdateRow", 10f, 74f);
             string updLabel = Updater.IsChecking
                 ? $"최신 버전 확인 중... (현재 v{Updater.CurrentVersion})"
                 : (hasNew
@@ -181,19 +203,22 @@ namespace MindArena.UI
                         ? $"최신 버전입니다 (v{Updater.CurrentVersion})"
                         : $"버전 v{Updater.CurrentVersion} — 업데이트 확인 대기"));
 
-            var updInfoPanel = UIFactory.CreatePanel(updRow, "UpdInfo", hasNew ? new Color32(48, 24, 30, 255) : UIFactory.Panel, stretch: false, raycast: false);
+            var updInfoPanel = UIFactory.CreateOrnamentalPanel(updRow, "UpdInfo",
+                hasNew ? new Color32(255, 180, 188, 255) : Color.white, stretch: false, raycast: false);
             var updLe = updInfoPanel.gameObject.AddComponent<LayoutElement>();
             updLe.flexibleWidth = 1f;
-            _updateBannerText = UIFactory.CreateText(updInfoPanel, updLabel, 20, hasNew ? UIFactory.Gold : UIFactory.TextMuted, TextAnchor.MiddleLeft, hasNew ? FontStyle.Bold : FontStyle.Normal, bestFit: true);
-            UIFactory.Stretch(_updateBannerText.rectTransform, 16, 4);
+            _updateBannerText = UIFactory.CreateText(updInfoPanel, updLabel, 24,
+                hasNew ? UIFactory.Gold : UIFactory.TextMain, TextAnchor.MiddleLeft, FontStyle.Bold, bestFit: true, minBestFit: 18);
+            UIFactory.AddTextShadow(_updateBannerText, 1.2f, -1.2f);
+            UIFactory.Stretch(_updateBannerText.rectTransform, 22, 6);
 
             if (hasNew)
             {
                 var uBtn = UIFactory.CreateButton(updRow, "업데이트 설치", UIFactory.Crimson, UIFactory.TextMain,
-                    () => UpdateModalOverlay.Show(_canvasRoot, Updater, updCheck.LatestRelease), 21, 64f);
+                    () => UpdateModalOverlay.Show(_canvasRoot, Updater, updCheck.LatestRelease), 25, 74f);
                 var ule = uBtn.GetComponent<LayoutElement>();
-                ule.minWidth = 220f;
-                ule.preferredWidth = 240f;
+                ule.minWidth = 236f;
+                ule.preferredWidth = 250f;
                 ule.flexibleWidth = 0f;
             }
             else
@@ -204,102 +229,113 @@ namespace MindArena.UI
                         _autoPopupShown = false;
                         Updater.CheckForUpdates();
                         if (_updateBannerText != null) _updateBannerText.text = "GitHub 최신 릴리즈 확인 중...";
-                    }, 21, 64f);
+                    }, 25, 74f);
                 var cle = cBtn.GetComponent<LayoutElement>();
-                cle.minWidth = 220f;
-                cle.preferredWidth = 240f;
+                cle.minWidth = 236f;
+                cle.preferredWidth = 250f;
                 cle.flexibleWidth = 0f;
             }
 
             // Mode Selector Row
-            var modeRow = UIFactory.CreateHBox(vbox, "ModeRow", 10f, 68f);
+            var modeRow = UIFactory.CreateHBox(vbox, "ModeRow", 10f, 78f);
             UIFactory.CreateButton(modeRow, "AI 대전",
                 SelectedMode == MatchMode.VsAI ? UIFactory.Gold : UIFactory.PanelLight,
                 SelectedMode == MatchMode.VsAI ? UIFactory.TextDark : UIFactory.TextMain,
-                () => { SelectedMode = MatchMode.VsAI; ShowLobby(); }, 23, 68f);
+                () => { SelectedMode = MatchMode.VsAI; ShowLobby(); }, 27, 78f);
 
-            UIFactory.CreateButton(modeRow, "로컬 2인 (패스앤플레이)",
+            UIFactory.CreateButton(modeRow, "로컬 2인 대전",
                 SelectedMode == MatchMode.LocalPassAndPlay ? UIFactory.Gold : UIFactory.PanelLight,
                 SelectedMode == MatchMode.LocalPassAndPlay ? UIFactory.TextDark : UIFactory.TextMain,
-                () => { SelectedMode = MatchMode.LocalPassAndPlay; ShowLobby(); }, 21, 68f);
+                () => { SelectedMode = MatchMode.LocalPassAndPlay; ShowLobby(); }, 26, 78f);
 
             UIFactory.CreateButton(modeRow, "온라인 멀티",
                 SelectedMode == MatchMode.OnlineMultiplayer ? UIFactory.Emerald : UIFactory.PanelLight,
                 SelectedMode == MatchMode.OnlineMultiplayer ? UIFactory.TextDark : UIFactory.TextMain,
-                () => { SelectedMode = MatchMode.OnlineMultiplayer; ShowLobby(); }, 23, 68f);
+                () => { SelectedMode = MatchMode.OnlineMultiplayer; ShowLobby(); }, 27, 78f);
 
             if (SelectedMode == MatchMode.OnlineMultiplayer)
             {
-                var netPanel = UIFactory.CreatePanel(vbox, "NetPanel", UIFactory.Panel, stretch: false, raycast: false);
-                UIFactory.SetLayoutHeight(netPanel, 206f);
-                var nv = UIFactory.CreateVBox(netPanel, "NetVBox", 10f, 14);
+                var netPanel = UIFactory.CreateOrnamentalPanel(vbox, "NetPanel", Color.white, stretch: false, raycast: false);
+                UIFactory.SetLayoutHeight(netPanel, 240f);
+                var nv = UIFactory.CreateVBox(netPanel, "NetVBox", 12f, 20);
                 UIFactory.Stretch(nv);
 
-                _serverUrlInput = UIFactory.CreateInputField(nv, "ws://127.0.0.1:8080 (에뮬레이터: ws://10.0.2.2:8080)", 21, 56f);
+                _serverUrlInput = UIFactory.CreateInputField(nv, "ws://127.0.0.1:8080 (에뮬레이터: ws://10.0.2.2:8080)", 25, 64f);
                 _serverUrlInput.text = NetClient.ServerUrl;
 
-                var row2 = UIFactory.CreateHBox(nv, "RoomRow", 10f, 56f);
-                _roomCodeInput = UIFactory.CreateInputField(row2, "방 코드 (예: ABCD)", 21, 56f);
+                var row2 = UIFactory.CreateHBox(nv, "RoomRow", 10f, 66f);
+                _roomCodeInput = UIFactory.CreateInputField(row2, "방 코드 (예: ABCD)", 25, 66f);
                 UIFactory.CreateButton(row2, "서버 연결", UIFactory.Blue, UIFactory.TextMain,
-                    () => NetClient.Connect(_serverUrlInput.text), 21, 56f);
+                    () => NetClient.Connect(_serverUrlInput.text), 25, 66f);
                 UIFactory.CreateButton(row2, "방 참가", UIFactory.Emerald, UIFactory.TextDark,
-                    () => NetClient.SendJson(NetProtocol.JoinRoom(_roomCodeInput.text, "Guest")), 21, 56f);
+                    () => NetClient.SendJson(NetProtocol.JoinRoom(_roomCodeInput.text, "Guest")), 25, 66f);
 
                 _netStatusText = UIFactory.CreateText(nv,
                     NetClient.IsConnected ? "온라인 서버 연결됨 — 게임 카드를 눌러 방을 생성하거나 코드로 참가하세요." : "서버 미연결 (server/ 에서 npm start 실행 후 연결)",
-                    19, NetClient.IsConnected ? UIFactory.Emerald : UIFactory.TextMuted, TextAnchor.MiddleLeft, FontStyle.Normal, bestFit: true);
-                UIFactory.SetLayoutHeight(_netStatusText, 36f);
+                    23, NetClient.IsConnected ? UIFactory.Emerald : UIFactory.TextMuted, TextAnchor.MiddleLeft, FontStyle.Bold, bestFit: true, minBestFit: 18);
+                UIFactory.SetLayoutHeight(_netStatusText, 44f);
             }
 
-            AddGameCard(vbox, "1. 벽바둑 2 (Wall Go 2)", "7×7 보드 · 사각(직진)/원형(꺾기) 비대칭 · 벽 부수기 & 영역 점령",
+            AddGameCard(vbox, GameId.WallGo2, "1. 벽바둑 2 (Wall Go 2)",
+                "7×7 성채 보드 · 악마 사각(직진)/원형(꺾기) 말 · 실제 성벽 설치",
                 UIFactory.Blue, () => LaunchGame(GameId.WallGo2, createOnlineRoom: true));
 
-            AddGameCard(vbox, "2. 수식 신호등 (Equation Traffic Light)", "1:1 9칸 수식 워들 · 추측 문법 자유 · 초록/노랑/빨강 연역",
+            AddGameCard(vbox, GameId.EquationTrafficLight, "2. 수식 신호등 (Equation)",
+                "1:1 9칸 연금술 룬 수식 워들 · 추측 문법 자유 · 초록/노랑/빨강 추리",
                 UIFactory.Emerald, () => LaunchGame(GameId.EquationTrafficLight, createOnlineRoom: true));
 
-            AddGameCard(vbox, "3. 포인트 오목 (Point Gomoku)", "15×15 오목 · 연속 3점 10pt 비밀 배팅 · 동점=비선택자 승 · 정확히 5목",
+            AddGameCard(vbox, GameId.PointGomoku, "3. 포인트 오목 (Gomoku)",
+                "15×15 악마 바둑알 · 연속 3점 비밀 배팅 · 동점=비선택자 승",
                 UIFactory.Gold, () => LaunchGame(GameId.PointGomoku, createOnlineRoom: true));
 
-            AddGameCard(vbox, "4. 그라데이션 (Gradation)", "대칭 명도 7통(검·진회·연회·흰) · 오름차순 합≤30 · 7라운드 심리전",
+            AddGameCard(vbox, GameId.Gradation, "4. 그라데이션 (Gradation)",
+                "대칭 명도 7성배(검·진회·연회·흰) · 오름차순 합≤30 심리전",
                 UIFactory.Purple, () => LaunchGame(GameId.Gradation, createOnlineRoom: true));
 
-            AddGameCard(vbox, "5. 저격 홀덤 (Sniper Hold'em)", "40장 덱(무늬X) · 75칩 생존 이탈 · 쇼다운 직전 '족보 저격' 무효화!",
+            AddGameCard(vbox, GameId.SniperHoldem, "5. 저격 홀덤 (Sniper Hold'em)",
+                "40장 타로 덱 · 75칩 생존 이탈 · 쇼다운 직전 '족보 저격' 무효화!",
                 UIFactory.Crimson, () => LaunchGame(GameId.SniperHoldem, createOnlineRoom: true));
         }
 
-        private void AddGameCard(Transform parent, string title, string desc, Color accent, Action onLaunch)
+        private void AddGameCard(Transform parent, GameId gameId, string title, string desc, Color accent, Action onLaunch)
         {
-            var card = UIFactory.CreatePanel(parent, "Card_" + title, UIFactory.Panel, stretch: false, raycast: false);
-            UIFactory.SetLayoutHeight(card, 146f);
+            // Vintage gilded dark-fantasy postcard frame with crimson Devil wax seal
+            var card = UIFactory.CreatePostcardPanel(parent, "Card_" + gameId, stretch: false, raycast: false);
+            UIFactory.SetLayoutHeight(card, 196f);
 
-            var strip = UIFactory.CreatePanel(card, "Accent", accent, stretch: false, raycast: false);
-            strip.anchorMin = new Vector2(0, 0);
-            strip.anchorMax = new Vector2(0, 1);
-            strip.pivot = new Vector2(0, 0.5f);
-            strip.sizeDelta = new Vector2(14, 0);
+            // Diablo/WoW framed 2.5D Game Icon on the left
+            var iconRt = UIFactory.CreateImage(card, "GameIcon", ArtLibrary.GetGameIcon(gameId), Color.white,
+                stretch: false, raycast: false, sliced: false, preserveAspect: true);
+            iconRt.anchorMin = new Vector2(0, 0.5f);
+            iconRt.anchorMax = new Vector2(0, 0.5f);
+            iconRt.pivot = new Vector2(0, 0.5f);
+            iconRt.anchoredPosition = new Vector2(36, 0);
+            iconRt.sizeDelta = new Vector2(138, 138);
 
-            var t = UIFactory.CreateText(card, title, 28, UIFactory.TextMain, TextAnchor.MiddleLeft, FontStyle.Bold, bestFit: true);
+            // Large high-contrast Korean title & description cleanly inside the postcard interior
+            var t = UIFactory.CreateText(card, title, 34, UIFactory.Gold, TextAnchor.MiddleLeft, FontStyle.Bold, bestFit: true, minBestFit: 22);
+            UIFactory.AddTextShadow(t, 1.8f, -1.8f);
             t.rectTransform.anchorMin = new Vector2(0, 0.52f);
-            t.rectTransform.anchorMax = new Vector2(1, 0.92f);
-            t.rectTransform.offsetMin = new Vector2(30, 0);
-            t.rectTransform.offsetMax = new Vector2(-214, 0);
+            t.rectTransform.anchorMax = new Vector2(1, 0.88f);
+            t.rectTransform.offsetMin = new Vector2(190, 0);
+            t.rectTransform.offsetMax = new Vector2(-232, 0);
 
-            var d = UIFactory.CreateText(card, desc, 19, UIFactory.TextMuted, TextAnchor.MiddleLeft, FontStyle.Normal, bestFit: true);
-            d.rectTransform.anchorMin = new Vector2(0, 0.08f);
+            var d = UIFactory.CreateText(card, desc, 24, UIFactory.TextMain, TextAnchor.MiddleLeft, FontStyle.Normal, bestFit: true, minBestFit: 18);
+            UIFactory.AddTextShadow(d, 1.2f, -1.2f, 180);
+            d.rectTransform.anchorMin = new Vector2(0, 0.14f);
             d.rectTransform.anchorMax = new Vector2(1, 0.52f);
-            d.rectTransform.offsetMin = new Vector2(30, 0);
-            d.rectTransform.offsetMax = new Vector2(-214, 0);
+            d.rectTransform.offsetMin = new Vector2(190, 0);
+            d.rectTransform.offsetMax = new Vector2(-232, 0);
 
             string btnText = (SelectedMode == MatchMode.OnlineMultiplayer) ? "방 생성" : "플레이";
-            var playBtn = UIFactory.CreateButton(card, btnText, accent,
-                accent == UIFactory.Gold || accent == UIFactory.Emerald ? UIFactory.TextDark : UIFactory.TextMain,
-                onLaunch, 24, 74f);
+            var playBtn = UIFactory.CreateButton(card, btnText, UIFactory.Gold, UIFactory.TextDark,
+                onLaunch, 28, 86f);
             var prt = playBtn.GetComponent<RectTransform>();
             prt.anchorMin = new Vector2(1, 0.5f);
             prt.anchorMax = new Vector2(1, 0.5f);
             prt.pivot = new Vector2(1, 0.5f);
-            prt.anchoredPosition = new Vector2(-18, 0);
-            prt.sizeDelta = new Vector2(180, 74);
+            prt.anchoredPosition = new Vector2(-34, 4);
+            prt.sizeDelta = new Vector2(186, 86);
         }
 
         public void ShowTutorial(GameId gameId) => TutorialOverlay.Show(_canvasRoot, gameId);

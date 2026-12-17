@@ -302,42 +302,42 @@ internal static class Program
 
         var gomokuSpecs = new[]
         {
-            new VerticalItemSpec(108f),                   // TopBar
-            new VerticalItemSpec(44f),                    // InfoBar
-            new VerticalItemSpec(48f),                    // StatusBar
-            new VerticalItemSpec(900f, 540f, 1f),         // Square Board Flex Holder
-            new VerticalItemSpec(232f),                   // Footer Controls
+            new VerticalItemSpec(118f),                   // TopBar
+            new VerticalItemSpec(54f),                    // InfoBar
+            new VerticalItemSpec(62f),                    // Leaf StatusBanner
+            new VerticalItemSpec(880f, 540f, 1f),         // Square Board Flex Holder
+            new VerticalItemSpec(246f),                   // Footer Controls
         };
 
         var wallGoSpecs = new[]
         {
-            new VerticalItemSpec(108f),                   // TopBar
-            new VerticalItemSpec(56f),                    // 2P/3P CtrlRow
-            new VerticalItemSpec(44f),                    // ScoreBar
-            new VerticalItemSpec(48f),                    // StatusBar
-            new VerticalItemSpec(900f, 540f, 1f),         // Square Board Flex Holder
-            new VerticalItemSpec(114f),                   // Footer
+            new VerticalItemSpec(118f),                   // TopBar
+            new VerticalItemSpec(64f),                    // 2P/3P CtrlRow
+            new VerticalItemSpec(54f),                    // ScoreBar
+            new VerticalItemSpec(62f),                    // Leaf StatusBanner
+            new VerticalItemSpec(880f, 540f, 1f),         // Square Board Flex Holder
+            new VerticalItemSpec(122f),                   // Footer
         };
 
         var eqSpecs = new[]
         {
-            new VerticalItemSpec(108f),                   // TopBar
-            new VerticalItemSpec(50f),                    // StatusBar
-            new VerticalItemSpec(92f),                    // 9-tile preview
-            new VerticalItemSpec(580f, 340f, 1f),         // Scrollable History
-            new VerticalItemSpec(78f),                    // KeyRow 1
-            new VerticalItemSpec(78f),                    // KeyRow 2
-            new VerticalItemSpec(78f),                    // KeyRow 3
-            new VerticalItemSpec(82f),                    // Submit
+            new VerticalItemSpec(118f),                   // TopBar
+            new VerticalItemSpec(64f),                    // Leaf StatusBanner
+            new VerticalItemSpec(100f),                   // 9-tile rune preview
+            new VerticalItemSpec(540f, 320f, 1f),         // Scrollable History / Scroll Guide
+            new VerticalItemSpec(84f),                    // KeyRow 1
+            new VerticalItemSpec(84f),                    // KeyRow 2
+            new VerticalItemSpec(84f),                    // KeyRow 3
+            new VerticalItemSpec(88f),                    // Submit
         };
 
         var tutSpecs = new[]
         {
-            new VerticalItemSpec(44f),                    // Step Pills
-            new VerticalItemSpec(30f),                    // Badge
-            new VerticalItemSpec(44f),                    // Title
-            new VerticalItemSpec(960f, 480f, 1f),         // Visual / Anim Stage
-            new VerticalItemSpec(82f),                    // Prev / Next NavRow
+            new VerticalItemSpec(52f),                    // Step Pills
+            new VerticalItemSpec(36f),                    // Badge
+            new VerticalItemSpec(50f),                    // Title
+            new VerticalItemSpec(880f, 460f, 1f),         // Visual / Anim / Scroll-Postcard Stage
+            new VerticalItemSpec(88f),                    // Prev / Next NavRow
         };
 
         foreach (var p in profiles)
@@ -419,23 +419,62 @@ internal static class Program
             }
         }
 
+        // Verify all 37 QA-approved Diablo/WoW dark-fantasy 2.5D art PNG assets
+        string[] artAssets =
+        {
+            "UI/devil_emblem.png", "UI/bg_lobby_arena.png", "UI/card_scroll_parchment.png",
+            "UI/card_postcard_frame.png", "UI/card_leaf_banner.png", "UI/ui_panel_frame.png",
+            "UI/ui_button_frame.png", "UI/ui_button_gold.png",
+            "Icons/icon_wallgo2.png", "Icons/icon_equation.png", "Icons/icon_gomoku.png",
+            "Icons/icon_gradation.png", "Icons/icon_sniper.png",
+            "WallGo2/piece_devil_square_blue.png", "WallGo2/piece_devil_square_crimson.png", "WallGo2/piece_devil_square_emerald.png",
+            "WallGo2/piece_devil_circle_blue.png", "WallGo2/piece_devil_circle_crimson.png", "WallGo2/piece_devil_circle_emerald.png",
+            "WallGo2/wall_horizontal.png", "WallGo2/wall_vertical.png", "WallGo2/tile_obsidian.png",
+            "Gomoku/stone_devil_blue.png", "Gomoku/stone_devil_crimson.png", "Gomoku/board_gomoku_wood.png",
+            "Gradation/cup_black.png", "Gradation/cup_darkgray.png", "Gradation/cup_lightgray.png", "Gradation/cup_white.png",
+            "SniperHoldem/card_front.png", "SniperHoldem/card_hole.png", "SniperHoldem/card_back.png", "SniperHoldem/icon_sniper_reticle.png",
+            "Equation/rune_neutral.png", "Equation/rune_green.png", "Equation/rune_yellow.png", "Equation/rune_red.png"
+        };
+        foreach (string rel in artAssets)
+        {
+            string p = Path.Combine(resDir, "Art", rel.Replace('/', Path.DirectorySeparatorChar));
+            Assert(File.Exists(p), $"QA-approved 2.5D art sprite exists: Art/{rel}");
+            if (File.Exists(p))
+            {
+                byte[] hdr = File.ReadAllBytes(p).Take(8).ToArray();
+                bool isPng = hdr.Length == 8 && hdr[0] == 0x89 && hdr[1] == 0x50 && hdr[2] == 0x4E && hdr[3] == 0x47;
+                Assert(isPng && new FileInfo(p).Length > 10_000, $"Art/{rel} is valid non-empty PNG");
+            }
+        }
+
         // Static UI regression guards
         string uiDir = Path.Combine(repoRoot, "unity-client", "Assets", "Scripts", "UI");
         string uiFactorySrc = File.ReadAllText(Path.Combine(uiDir, "UIFactory.cs"));
+        string artLibSrc = File.ReadAllText(Path.Combine(uiDir, "ArtLibrary.cs"));
         string appSrc = File.ReadAllText(Path.Combine(uiDir, "MindArenaApp.cs"));
         string tutSrc = File.ReadAllText(Path.Combine(uiDir, "TutorialOverlay.cs"));
         string gomokuSrc = File.ReadAllText(Path.Combine(uiDir, "PointGomokuView.cs"));
         string wallSrc = File.ReadAllText(Path.Combine(uiDir, "WallGo2View.cs"));
+        string gradSrc = File.ReadAllText(Path.Combine(uiDir, "GradationView.cs"));
+        string sniperSrc = File.ReadAllText(Path.Combine(uiDir, "SniperHoldemView.cs"));
+        string eqSrc = File.ReadAllText(Path.Combine(uiDir, "EquationTrafficLightView.cs"));
 
         Assert(uiFactorySrc.Contains("v.childControlHeight = true;"), "UIFactory VBox enforces childControlHeight = true (zero overlap)");
         Assert(uiFactorySrc.Contains("t.raycastTarget = false;"), "UIFactory Text disables raycastTarget (zero click interception)");
         Assert(uiFactorySrc.Contains("MindArenaKR-Regular") && uiFactorySrc.Contains("MindArenaKR-Bold"), "UIFactory loads native Regular & Bold KR TTF fonts");
-        Assert(appSrc.Contains("ScreenMatchMode.Expand"), "MindArenaApp uses CanvasScaler.ScreenMatchMode.Expand for tablets");
-        Assert(tutSrc.Contains("CreateSubCanvasOverlay") && tutSrc.Contains("Resources.Load<Texture2D>(\"Tutorials/\""),
-            "TutorialOverlay uses dedicated nested Canvas + bundled diagrams + 60fps animation");
-        Assert(gomokuSrc.Contains("CreateSquareBoardContainer") && gomokuSrc.Contains("ComputeGridCellAnchors"),
-            "PointGomokuView pools 15x15 cells with normalized anchors inside 1:1 square");
-        Assert(wallSrc.Contains("CreateSquareBoardContainer") && wallSrc.Contains("ComputeGridCellAnchors"),
-            "WallGo2View pools 7x7 cells & walls with normalized anchors inside 1:1 square");
+        Assert(uiFactorySrc.Contains("CreateScrollCard") && uiFactorySrc.Contains("CreatePostcardPanel") && uiFactorySrc.Contains("CreateLeafBanner"),
+            "UIFactory provides Scroll, Postcard, and Leaf Banner dark-fantasy card builders");
+        Assert(uiFactorySrc.Contains("Mathf.Max(18, fontSize - 8)"), "UIFactory raises bestFit floor to >=18pt for high readability");
+        Assert(artLibSrc.Contains("Sprite.Create") && artLibSrc.Contains("Art/UI/devil_emblem"), "ArtLibrary safely wraps Texture2D into cached 9-slice/2D Sprites");
+        Assert(appSrc.Contains("ScreenMatchMode.Expand") && appSrc.Contains("CreatePostcardPanel") && appSrc.Contains("ArtLibrary.GetGameIcon"),
+            "MindArenaApp uses Expand + Postcard game cards + Diablo/WoW game icons");
+        Assert(tutSrc.Contains("CreateSubCanvasOverlay") && tutSrc.Contains("Resources.Load<Texture2D>(\"Tutorials/\"") && tutSrc.Contains("CreateScrollCard"),
+            "TutorialOverlay uses nested Canvas + diagrams + Scroll/Postcard/Leaf cards + 2.5D animated sprites");
+        Assert(gomokuSrc.Contains("CreateSquareBoardContainer") && gomokuSrc.Contains("ComputeGridCellAnchors") && gomokuSrc.Contains("GomokuStoneBlue"),
+            "PointGomokuView pools 15x15 cells on wood board with Devil Go stones");
+        Assert(wallSrc.Contains("CreateSquareBoardContainer") && wallSrc.Contains("ComputeGridCellAnchors") && wallSrc.Contains("WallHorizontal") && wallSrc.Contains("GetWallGoPiece"),
+            "WallGo2View pools 7x7 obsidian tiles, Devil pieces & real 2.5D fortress walls");
+        Assert(gradSrc.Contains("GetGradationCup") && sniperSrc.Contains("SniperCardHole") && sniperSrc.Contains("SniperReticle") && eqSrc.Contains("GetEquationRune"),
+            "Gradation, SniperHoldem & Equation views integrate sculpted 2.5D art sprites");
     }
 }

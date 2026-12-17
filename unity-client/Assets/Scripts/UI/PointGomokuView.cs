@@ -9,15 +9,15 @@ using UnityEngine.UI;
 namespace MindArena.UI
 {
     /// <summary>
-    /// Pooled 15x15 Point Gomoku View.
-    /// Builds all 225 cells ONCE using normalized anchors inside an AspectRatioFitter(FitInParent) 1:1 square,
-    /// guaranteeing 0ms tap/tutorial responsiveness, 0 overlap, and 1:1 visual-to-touch accuracy on all tablets.
+    /// Pooled 15x15 Point Gomoku View with Diablo/WoW dark-fantasy craft:
+    /// Heirloom carved honey-walnut Go board, crisp 15x15 intersection lines & star points,
+    /// glossy embossed Horned Devil Sapphire/Crimson Go stones, gilded leaf status banner,
+    /// and enlarged crisp typography.
     /// </summary>
     public sealed class PointGomokuView : MonoBehaviour, IOnlineGameView
     {
-        private static readonly Color BoardWood = new Color32(52, 42, 28, 255);
-        private static readonly Color CellEmpty = new Color32(76, 62, 44, 255);
-        private static readonly Color CellStar = new Color32(92, 75, 52, 255);
+        private static readonly Color BoardWood = new Color32(138, 100, 62, 255);
+        private static readonly Color GridInk = new Color32(34, 21, 10, 215);
 
         private MindArenaApp _app;
         private RectTransform _root;
@@ -36,6 +36,7 @@ namespace MindArena.UI
         private Text _infoText;
         private Text _statusText;
         private Image[,] _cellImages;
+        private Image[,] _stoneImages;
         private Text[,] _cellLabels;
         private RectTransform _footerRoot;
 
@@ -78,21 +79,52 @@ namespace MindArena.UI
                 () => _app.ShowTutorial(GameId.PointGomoku));
             _topSubtitle = top.Subtitle;
 
-            var infoBar = UIFactory.CreatePanel(vbox, "InfoBar", UIFactory.Panel, stretch: false, raycast: false);
-            UIFactory.SetLayoutHeight(infoBar, 44f);
-            _infoText = UIFactory.CreateText(infoBar, "", 21, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
-            UIFactory.Stretch(_infoText.rectTransform, 14, 4);
+            var infoBar = UIFactory.CreateOrnamentalPanel(vbox, "InfoBar", Color.white, stretch: false, raycast: false);
+            UIFactory.SetLayoutHeight(infoBar, 54f);
+            _infoText = UIFactory.CreateText(infoBar, "", 25, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 18);
+            UIFactory.AddTextShadow(_infoText);
+            UIFactory.Stretch(_infoText.rectTransform, 18, 6);
 
-            var statusBar = UIFactory.CreatePanel(vbox, "StatusBar", UIFactory.PanelLight, stretch: false, raycast: false);
-            UIFactory.SetLayoutHeight(statusBar, 48f);
-            _statusText = UIFactory.CreateText(statusBar, "", 20, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Normal, bestFit: true);
-            UIFactory.Stretch(_statusText.rectTransform, 14, 4);
+            var (_, statusLbl) = UIFactory.CreateLeafBanner(vbox, "StatusBanner", "", 24, UIFactory.TextMain, height: 62f, style: FontStyle.Bold);
+            _statusText = statusLbl;
 
-            // Responsive 1:1 Square Board Container (fills remaining space cleanly without ever overlapping)
-            var (_, boardSquare) = UIFactory.CreateSquareBoardContainer(vbox, "GomokuBoardHolder", UIFactory.Panel, BoardWood, minHeight: 540f, pad: 12f);
+            // Responsive 1:1 Square Heirloom Carved Honey-Walnut Go Board
+            var (_, boardSquare) = UIFactory.CreateSquareBoardContainer(vbox, "GomokuBoardHolder",
+                UIFactory.Panel, BoardWood, minHeight: 540f, pad: 14f, boardSprite: ArtLibrary.GomokuWoodBoard);
+
+            // Inner playfield sits cleanly inside the carved gothic gold-wood border (~4.5% inset)
+            var playfield = new GameObject("GomokuPlayfield", typeof(RectTransform));
+            playfield.transform.SetParent(boardSquare, false);
+            var pfRt = playfield.GetComponent<RectTransform>();
+            UIFactory.SetNormalizedAnchors(pfRt, 0.048f, 0.048f, 0.952f, 0.952f);
 
             int n = PointGomokuEngine.BoardSize;
+
+            // Draw crisp 15x15 Go board intersection grid lines
+            float edgeMin = 0.5f / n;
+            float edgeMax = 1f - 0.5f / n;
+            const float halfLine = 0.0014f;
+            for (int i = 0; i < n; i++)
+            {
+                float cPos = (i + 0.5f) / n;
+                var hLine = UIFactory.CreatePanel(pfRt, $"HLine_{i}", GridInk, stretch: false, raycast: false);
+                UIFactory.SetNormalizedAnchors(hLine, edgeMin, cPos - halfLine, edgeMax, cPos + halfLine);
+
+                var vLine = UIFactory.CreatePanel(pfRt, $"VLine_{i}", GridInk, stretch: false, raycast: false);
+                UIFactory.SetNormalizedAnchors(vLine, cPos - halfLine, edgeMin, cPos + halfLine, edgeMax);
+            }
+
+            // Draw 5 classic star points (화점) at (3,3), (3,11), (7,7), (11,3), (11,11)
+            foreach (var spPos in new[] { new GridPos(3, 3), new GridPos(3, 11), new GridPos(7, 7), new GridPos(11, 3), new GridPos(11, 11) })
+            {
+                float cx = (spPos.Col + 0.5f) / n;
+                float cy = 1f - (spPos.Row + 0.5f) / n;
+                var dot = UIFactory.CreatePanel(pfRt, $"Star_{spPos.Row}_{spPos.Col}", GridInk, stretch: false, raycast: false);
+                UIFactory.SetNormalizedAnchors(dot, cx - 0.007f, cy - 0.007f, cx + 0.007f, cy + 0.007f);
+            }
+
             _cellImages = new Image[n, n];
+            _stoneImages = new Image[n, n];
             _cellLabels = new Text[n, n];
 
             for (int r = 0; r < n; r++)
@@ -101,36 +133,37 @@ namespace MindArena.UI
                 {
                     var pos = new GridPos(r, c);
                     var go = new GameObject($"G_{r}_{c}", typeof(RectTransform), typeof(Image), typeof(Button));
-                    go.transform.SetParent(boardSquare, false);
+                    go.transform.SetParent(pfRt, false);
 
-                    var a = ResponsiveLayoutMath.ComputeGridCellAnchors(r, c, n, insetFraction: 0.045f);
+                    var a = ResponsiveLayoutMath.ComputeGridCellAnchors(r, c, n, insetFraction: 0.03f);
                     UIFactory.SetNormalizedAnchors(go.GetComponent<RectTransform>(), a.MinX, a.MinY, a.MaxX, a.MaxY);
 
                     var img = go.GetComponent<Image>();
-                    img.color = IsStarPoint(r, c) ? CellStar : CellEmpty;
+                    img.color = new Color(0f, 0f, 0f, 0.002f); // Transparent raycast catcher so wood & lines stay crisp
                     img.raycastTarget = true;
 
                     var btn = go.GetComponent<Button>();
                     btn.targetGraphic = img;
+                    btn.transition = Selectable.Transition.None;
                     btn.onClick.AddListener(() => OnBoardTap(pos));
 
-                    var lbl = UIFactory.CreateText(go.transform, "", 19, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
-                    UIFactory.Stretch(lbl.rectTransform, 2, 2);
+                    // Glossy Horned Devil Go Stone overlay
+                    var stoneRt = UIFactory.CreateImage(go.transform, "DevilStone", null, new Color(1, 1, 1, 0),
+                        stretch: true, raycast: false, sliced: false, preserveAspect: true);
+
+                    var lbl = UIFactory.CreateText(go.transform, "", 24, UIFactory.TextDark,
+                        TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 14);
+                    UIFactory.Stretch(lbl.rectTransform, 1, 1);
 
                     _cellImages[r, c] = img;
+                    _stoneImages[r, c] = stoneRt.GetComponent<Image>();
                     _cellLabels[r, c] = lbl;
                 }
             }
 
-            // Fixed-height footer container so board never jumps when switching between Pick and Bid phases
-            _footerRoot = UIFactory.CreatePanel(vbox, "FooterRoot", UIFactory.Panel, stretch: false, raycast: false);
-            UIFactory.SetLayoutHeight(_footerRoot, 232f);
-        }
-
-        private static bool IsStarPoint(int r, int c)
-        {
-            return (r == 7 && c == 7) ||
-                   ((r == 3 || r == 11) && (c == 3 || c == 11));
+            // Fixed-height ornate footer container so board never jumps when switching between Pick and Bid phases
+            _footerRoot = UIFactory.CreateOrnamentalPanel(vbox, "FooterRoot", Color.white, stretch: false, raycast: false);
+            UIFactory.SetLayoutHeight(_footerRoot, 246f);
         }
 
         private void StartMatch()
@@ -149,8 +182,11 @@ namespace MindArena.UI
 
             string roomSuffix = _mode == MatchMode.OnlineMultiplayer && !string.IsNullOrEmpty(_roomCode) ? $" | 방 [{_roomCode}]" : "";
             _topSubtitle.text = $"R{_engine.RoundNumber} | 선공: P{_engine.SelectorId + 1} | 동점=비선택자{roomSuffix}";
-            _infoText.text = $"P1(파랑) 보유: {_engine.Points[0]}pt   |   P2(빨강) 보유: {_engine.Points[1]}pt   (이월 = 남은pt ÷ 2 버림)";
+            _infoText.text = $"P1(파랑 악마) {_engine.Points[0]}pt   |   P2(빨강 악마) {_engine.Points[1]}pt   (이월 = 남음÷2)";
             _statusText.text = _status;
+
+            var blueStone = ArtLibrary.GomokuStoneBlue;
+            var redStone = ArtLibrary.GomokuStoneCrimson;
 
             // In-place update of all 225 pooled cells (0 allocations, <0.5ms)
             int n = PointGomokuEngine.BoardSize;
@@ -169,57 +205,71 @@ namespace MindArena.UI
                     }
 
                     var img = _cellImages[r, c];
+                    var sImg = _stoneImages[r, c];
                     var lbl = _cellLabels[r, c];
 
-                    if (stone == 0)
+                    if (stone == 0 || stone == 1)
                     {
-                        img.color = UIFactory.Blue;
-                        lbl.text = "●";
-                        lbl.color = UIFactory.TextMain;
-                    }
-                    else if (stone == 1)
-                    {
-                        img.color = UIFactory.Crimson;
-                        lbl.text = "○";
-                        lbl.color = UIFactory.TextMain;
+                        img.color = new Color(0f, 0f, 0f, 0.002f);
+                        var sp = stone == 0 ? blueStone : redStone;
+                        if (sp != null)
+                        {
+                            sImg.sprite = sp;
+                            sImg.color = Color.white;
+                            lbl.text = "";
+                        }
+                        else
+                        {
+                            sImg.sprite = null;
+                            sImg.color = new Color(1, 1, 1, 0);
+                            img.color = stone == 0 ? UIFactory.Blue : UIFactory.Crimson;
+                            lbl.text = stone == 0 ? "●" : "○";
+                            lbl.color = UIFactory.TextMain;
+                        }
                     }
                     else if (selIdx >= 0)
                     {
-                        img.color = UIFactory.Gold;
+                        sImg.sprite = null;
+                        sImg.color = new Color(1, 1, 1, 0);
+                        img.color = new Color32(236, 192, 74, 232);
                         lbl.text = $"P{selIdx + 1}";
                         lbl.color = UIFactory.TextDark;
                     }
                     else if (isDraft)
                     {
-                        img.color = UIFactory.Emerald;
+                        sImg.sprite = null;
+                        sImg.color = new Color(1, 1, 1, 0);
+                        img.color = new Color32(58, 214, 126, 232);
                         lbl.text = (_picked.IndexOf(pos) + 1).ToString();
                         lbl.color = UIFactory.TextDark;
                     }
                     else
                     {
-                        img.color = IsStarPoint(r, c) ? CellStar : CellEmpty;
-                        lbl.text = IsStarPoint(r, c) ? "·" : "";
-                        lbl.color = UIFactory.GoldDim;
+                        sImg.sprite = null;
+                        sImg.color = new Color(1, 1, 1, 0);
+                        img.color = new Color(0f, 0f, 0f, 0.002f);
+                        lbl.text = "";
                     }
                 }
             }
 
             // Refresh only the lightweight footer controls
             UIFactory.ClearChildren(_footerRoot);
-            var fv = UIFactory.CreateVBox(_footerRoot, "FooterVBox", 10f, 14);
+            var fv = UIFactory.CreateVBox(_footerRoot, "FooterVBox", 10f, 18);
             UIFactory.Stretch(fv);
 
             if (_engine.Phase == PointGomokuPhase.SelectThreePoints)
             {
                 var hint = UIFactory.CreateText(fv,
-                    $"선공 P{_engine.SelectorId + 1}: 오목판에서 가로·세로·대각선으로 연속된 빈 칸 3곳을 선택하세요 ({_picked.Count}/3)",
-                    20, UIFactory.TextMuted, TextAnchor.MiddleCenter, FontStyle.Normal, bestFit: true);
-                UIFactory.SetLayoutHeight(hint, 40f);
+                    $"선공 P{_engine.SelectorId + 1}: 가로·세로·대각선 연속 빈 3곳을 선택하세요 ({_picked.Count}/3)",
+                    25, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 18);
+                UIFactory.AddTextShadow(hint);
+                UIFactory.SetLayoutHeight(hint, 48f);
 
-                var row = UIFactory.CreateHBox(fv, "SelBtns", 12f, 82f);
+                var row = UIFactory.CreateHBox(fv, "SelBtns", 12f, 88f);
                 UIFactory.CreateButton(row, $"선택 초기화 ({_picked.Count}/3)", UIFactory.PanelLight, UIFactory.TextMain,
-                    () => { _picked.Clear(); RefreshUI(); }, 23, 82f);
-                UIFactory.CreateButton(row, "연속 3점 확정 →", UIFactory.Gold, UIFactory.TextDark, OnConfirmSelection, 24, 82f);
+                    () => { _picked.Clear(); RefreshUI(); }, 26, 88f);
+                UIFactory.CreateButton(row, "연속 3점 확정 →", UIFactory.Gold, UIFactory.TextDark, OnConfirmSelection, 28, 88f);
             }
             else if (_engine.Phase == PointGomokuPhase.SecretBidding)
             {
@@ -228,30 +278,33 @@ namespace MindArena.UI
                 int rem = avail - spent;
 
                 var bidTitle = UIFactory.CreateText(fv,
-                    $"P{_bidderPlayer + 1} 비밀 배팅 | 사용: {spent}/{avail}pt (남음 {rem}pt → 다음R 이월 +{rem / 2}pt)",
-                    20, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
-                UIFactory.SetLayoutHeight(bidTitle, 34f);
+                    $"P{_bidderPlayer + 1} 비밀 배팅 | 사용 {spent}/{avail}pt (남음 {rem}pt → 이월 +{rem / 2}pt)",
+                    24, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 18);
+                UIFactory.AddTextShadow(bidTitle);
+                UIFactory.SetLayoutHeight(bidTitle, 38f);
 
-                var bidRow = UIFactory.CreateHBox(fv, "BidSlots", 10f, 76f);
+                var bidRow = UIFactory.CreateHBox(fv, "BidSlots", 10f, 78f);
                 for (int i = 0; i < 3; i++)
                 {
                     int idx = i;
-                    var slotBox = UIFactory.CreateHBox(bidRow, $"B_{i}", 4f, 76f);
-                    UIFactory.CreateButton(slotBox, "-", UIFactory.PanelLight, UIFactory.TextMain, () => AdjustBid(idx, -1), 26, 76f);
-                    var valPanel = UIFactory.CreatePanel(slotBox, $"Val_{i}", UIFactory.BgDark, stretch: false, raycast: false);
-                    var vt = UIFactory.CreateText(valPanel, $"P{i + 1}\n{_bids[i]}pt", 20, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
-                    UIFactory.Stretch(vt.rectTransform, 4, 2);
-                    UIFactory.CreateButton(slotBox, "+", UIFactory.Blue, UIFactory.TextMain, () => AdjustBid(idx, +1), 26, 76f);
+                    var slotBox = UIFactory.CreateHBox(bidRow, $"B_{i}", 4f, 78f);
+                    UIFactory.CreateButton(slotBox, "-", UIFactory.PanelLight, UIFactory.TextMain, () => AdjustBid(idx, -1), 32, 78f);
+                    var valPanel = UIFactory.CreateOrnamentalPanel(slotBox, $"Val_{i}", Color.white, stretch: false, raycast: false);
+                    var vt = UIFactory.CreateText(valPanel, $"P{i + 1}\n{_bids[i]}pt", 24, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true, minBestFit: 18);
+                    UIFactory.AddTextShadow(vt);
+                    UIFactory.Stretch(vt.rectTransform, 6, 4);
+                    UIFactory.CreateButton(slotBox, "+", UIFactory.Blue, UIFactory.TextMain, () => AdjustBid(idx, +1), 32, 78f);
                 }
 
-                UIFactory.CreateButton(fv, $"P{_bidderPlayer + 1} 비밀 배팅 제출", UIFactory.Emerald, UIFactory.TextDark, OnSubmitBid, 24, 72f);
+                UIFactory.CreateButton(fv, $"P{_bidderPlayer + 1} 비밀 배팅 제출", UIFactory.Emerald, UIFactory.TextDark, OnSubmitBid, 28, 76f);
             }
             else
             {
                 string winText = _engine.WinnerId == -2 ? "동시 5목/무승부! 재경기" : $"P{_engine.WinnerId + 1} 정확히 5목 승리!";
-                var wt = UIFactory.CreateText(fv, winText, 26, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
-                UIFactory.SetLayoutHeight(wt, 52f);
-                UIFactory.CreateButton(fv, "새 게임 다시 하기", UIFactory.Emerald, UIFactory.TextDark, StartMatch, 26, 86f);
+                var wt = UIFactory.CreateText(fv, winText, 30, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+                UIFactory.AddTextShadow(wt);
+                UIFactory.SetLayoutHeight(wt, 56f);
+                UIFactory.CreateButton(fv, "새 게임 다시 하기", UIFactory.Emerald, UIFactory.TextDark, StartMatch, 29, 90f);
             }
         }
 

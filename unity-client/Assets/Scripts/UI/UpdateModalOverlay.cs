@@ -9,7 +9,8 @@ namespace MindArena.UI
 {
     /// <summary>
     /// Full-featured In-App Update modal running on its own dedicated nested Canvas (sortingOrder 600):
-    /// responsive centered card on phones & tablets, scrollable release notes, live APK download bar, and 1-tap install.
+    /// Diablo/WoW 9-slice gilded obsidian frame, ancient parchment scroll release notes, enlarged typography,
+    /// live APK download bar, and 1-tap install.
     /// </summary>
     public sealed class UpdateModalOverlay : MonoBehaviour
     {
@@ -37,56 +38,69 @@ namespace MindArena.UI
             _updater.OnDownloadProgress += HandleProgress;
             _updater.OnInstallTriggered += HandleInstallResult;
 
-            // Modal backdrop catches clicks so underlying UI cannot be accidentally tapped
-            UIFactory.CreatePanel(transform, "Backdrop", new Color32(8, 10, 16, 224), stretch: true, raycast: true);
+            UIFactory.CreatePanel(transform, "Backdrop", new Color32(8, 10, 16, 228), stretch: true, raycast: true);
 
-            _modal = UIFactory.CreatePanel(transform, "UpdateCard", UIFactory.Panel, stretch: false, raycast: false);
+            _modal = UIFactory.CreateOrnamentalPanel(transform, "UpdateCard", Color.white, stretch: false, raycast: false);
             _modal.anchorMin = new Vector2(0.5f, 0.5f);
             _modal.anchorMax = new Vector2(0.5f, 0.5f);
             _modal.pivot = new Vector2(0.5f, 0.5f);
             ApplyResponsiveModalSize();
 
-            var v = UIFactory.CreateVBox(_modal, "UpdVBox", 14f, 28);
+            var v = UIFactory.CreateVBox(_modal, "UpdVBox", 14f, 34);
             UIFactory.Stretch(v);
 
-            var badge = UIFactory.CreateText(v, "신규 버전 출시 감지 (GitHub Release)", 21, UIFactory.Emerald, TextAnchor.MiddleLeft, FontStyle.Bold);
-            UIFactory.SetLayoutHeight(badge, 32f);
+            var badge = UIFactory.CreateText(v, "신규 버전 출시 감지 (GitHub Release)", 26, UIFactory.Emerald, TextAnchor.MiddleLeft, FontStyle.Bold, bestFit: true);
+            UIFactory.AddTextShadow(badge);
+            UIFactory.SetLayoutHeight(badge, 38f);
 
-            var title = UIFactory.CreateText(v, $"v{_updater.CurrentVersion}  →  {_release.TagName}", 36, UIFactory.Gold, TextAnchor.MiddleLeft, FontStyle.Bold, bestFit: true);
-            UIFactory.SetLayoutHeight(title, 52f);
+            var title = UIFactory.CreateText(v, $"v{_updater.CurrentVersion}  →  {_release.TagName}", 42, UIFactory.Gold, TextAnchor.MiddleLeft, FontStyle.Bold, bestFit: true, minBestFit: 26);
+            UIFactory.AddTextShadow(title, 2f, -2f);
+            UIFactory.SetLayoutHeight(title, 58f);
 
-            var meta = UIFactory.CreateText(v, $"패키지: {_release.ApkFileName}  ({_release.ApkSizeMbText})", 20, UIFactory.TextMuted, TextAnchor.MiddleLeft, FontStyle.Normal, bestFit: true);
-            UIFactory.SetLayoutHeight(meta, 32f);
+            var meta = UIFactory.CreateText(v, $"패키지: {_release.ApkFileName}  ({_release.ApkSizeMbText})", 24, UIFactory.TextMain, TextAnchor.MiddleLeft, FontStyle.Normal, bestFit: true);
+            UIFactory.SetLayoutHeight(meta, 38f);
 
-            // Scrollable Release notes box
-            var notesBox = UIFactory.CreatePanel(v, "NotesBox", UIFactory.PanelLight, stretch: false, raycast: false);
-            UIFactory.SetLayoutHeight(notesBox, preferred: 360f, min: 200f, flexible: 1f);
-            var (_, notesContent) = UIFactory.CreateScrollView(notesBox, "NotesScroll", 8f, 18);
-            var nt = UIFactory.CreateText(notesContent, _release.ReleaseNotes, 21, UIFactory.TextMain, TextAnchor.UpperLeft);
+            // Ancient Scroll (족자) Scrollable Release Notes Box
+            var notesBox = UIFactory.CreateImage(v, "NotesBox", ArtLibrary.CardScrollParchment, Color.white,
+                stretch: false, raycast: false, sliced: false, preserveAspect: false);
+            UIFactory.SetLayoutHeight(notesBox, preferred: 380f, min: 220f, flexible: 1f);
+
+            var scrollInset = new GameObject("NotesScrollInset", typeof(RectTransform));
+            scrollInset.transform.SetParent(notesBox, false);
+            var insetRt = scrollInset.GetComponent<RectTransform>();
+            insetRt.anchorMin = new Vector2(0.085f, 0.14f);
+            insetRt.anchorMax = new Vector2(0.915f, 0.86f);
+            insetRt.offsetMin = Vector2.zero;
+            insetRt.offsetMax = Vector2.zero;
+
+            var (_, notesContent) = UIFactory.CreateScrollView(insetRt, "NotesScroll", 8f, 14);
+            var nt = UIFactory.CreateText(notesContent, _release.ReleaseNotes, 26,
+                ArtLibrary.CardScrollParchment != null ? UIFactory.TextScrollInk : UIFactory.TextMain,
+                TextAnchor.UpperLeft, FontStyle.Bold);
             nt.verticalOverflow = VerticalWrapMode.Overflow;
             var nFitter = nt.gameObject.AddComponent<ContentSizeFitter>();
             nFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             // Progress bar
-            var barBg = UIFactory.CreatePanel(v, "ProgressBg", UIFactory.PanelLight, stretch: false, raycast: false);
-            UIFactory.SetLayoutHeight(barBg, 28f);
+            var barBg = UIFactory.CreateOrnamentalPanel(v, "ProgressBg", Color.white, stretch: false, raycast: false);
+            UIFactory.SetLayoutHeight(barBg, 32f);
             var fillRt = UIFactory.CreatePanel(barBg, "ProgressFill", UIFactory.Emerald, stretch: false, raycast: false);
             fillRt.anchorMin = new Vector2(0, 0);
             fillRt.anchorMax = new Vector2(0, 1);
-            fillRt.offsetMin = Vector2.zero;
-            fillRt.offsetMax = Vector2.zero;
+            fillRt.offsetMin = new Vector2(6, 6);
+            fillRt.offsetMax = new Vector2(-6, -6);
             _progressFill = fillRt.GetComponent<Image>();
 
-            _statusText = UIFactory.CreateText(v, "아래 버튼을 누르면 최신 APK를 다운로드하고 설치 화면을 엽니다.", 20, UIFactory.TextMuted, TextAnchor.MiddleCenter, FontStyle.Normal, bestFit: true);
-            UIFactory.SetLayoutHeight(_statusText, 54f);
+            _statusText = UIFactory.CreateText(v, "아래 버튼을 누르면 최신 APK를 다운로드하고 설치 화면을 엽니다.", 25, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Normal, bestFit: true);
+            UIFactory.SetLayoutHeight(_statusText, 62f);
 
-            var btnRow = UIFactory.CreateHBox(v, "BtnRow", 14f, 80f);
-            UIFactory.CreateButton(btnRow, "나중에", UIFactory.PanelLight, UIFactory.TextMuted, () =>
+            var btnRow = UIFactory.CreateHBox(v, "BtnRow", 14f, 88f);
+            UIFactory.CreateButton(btnRow, "나중에", UIFactory.PanelLight, UIFactory.TextMain, () =>
             {
                 if (!_updater.IsDownloading) Destroy(gameObject);
-            }, 23, 80f);
+            }, 27, 88f);
 
-            _primaryBtn = UIFactory.CreateButton(btnRow, "다운로드 및 설치", UIFactory.Emerald, UIFactory.TextDark, OnPrimaryClicked, 24, 80f);
+            _primaryBtn = UIFactory.CreateButton(btnRow, "다운로드 및 설치", UIFactory.Emerald, UIFactory.TextDark, OnPrimaryClicked, 28, 88f);
             _primaryBtnText = _primaryBtn.GetComponentInChildren<Text>();
         }
 
@@ -95,7 +109,7 @@ namespace MindArena.UI
             if (_modal == null) return;
             var safe = Screen.safeArea;
             var frame = ResponsiveLayoutMath.ComputeContentFrame(Screen.width, Screen.height, safe.x, safe.y, safe.width, safe.height);
-            var m = ResponsiveLayoutMath.ComputeModalRect(frame, maxModalWidth: 940f, maxModalHeight: 1180f, widthRatio: 0.90f, heightRatio: 0.72f);
+            var m = ResponsiveLayoutMath.ComputeModalRect(frame, maxModalWidth: 940f, maxModalHeight: 1220f, widthRatio: 0.90f, heightRatio: 0.74f);
             _modal.sizeDelta = new Vector2(m.Width, m.Height);
             _modal.anchoredPosition = Vector2.zero;
         }
@@ -145,7 +159,7 @@ namespace MindArena.UI
                 _statusText.color = UIFactory.Amber;
                 _statusText.text = "Android 설정에서 '이 출처의 앱 설치 허용'을 켠 뒤 아래 [설치 계속하기]를 눌러주세요!";
                 _primaryBtnText.text = "설치 계속하기";
-                _primaryBtn.GetComponent<Image>().color = UIFactory.Gold;
+                UIFactory.ApplyButtonTheme(_primaryBtn.GetComponent<Image>(), _primaryBtnText, UIFactory.Gold, UIFactory.TextDark);
             }
             else if (ok)
             {
