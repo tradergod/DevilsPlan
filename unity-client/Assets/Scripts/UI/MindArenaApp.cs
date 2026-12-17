@@ -1,6 +1,7 @@
 using System;
 using MindArena.Core;
 using MindArena.Core.Protocol;
+using MindArena.Core.UI;
 using MindArena.Core.Update;
 using MindArena.Network;
 using UnityEngine;
@@ -10,8 +11,8 @@ using UnityEngine.UI;
 namespace MindArena.UI
 {
     /// <summary>
-    /// Root Unity entry point. Boots responsive Android 1080x1920 Lobby, GitHub Release Auto-Updater,
-    /// bidirectional Online Multiplayer room router, 30-second interactive tutorials, and all 5 MVP Game Views.
+    /// Root Unity entry point. Boots responsive Phone & Tablet (Portrait/Landscape, SafeArea, Expand)
+    /// Lobby, GitHub Release Auto-Updater, Online Multiplayer router, Visual/Animated Tutorials, and all 5 MVP Game Views.
     /// </summary>
     public sealed class MindArenaApp : MonoBehaviour
     {
@@ -21,6 +22,7 @@ namespace MindArena.UI
         public string ActiveRoomCode { get; private set; } = "";
         public int OnlineSeat { get; private set; } = -1;
 
+        private RectTransform _canvasRoot;
         private RectTransform _screenRoot;
         private Text _netStatusText;
         private Text _updateBannerText;
@@ -28,6 +30,10 @@ namespace MindArena.UI
         private InputField _roomCodeInput;
         private MonoBehaviour _activeViewComponent;
         private bool _autoPopupShown;
+
+        private int _lastScreenW;
+        private int _lastScreenH;
+        private Rect _lastSafeArea;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoBootstrap()
@@ -52,8 +58,43 @@ namespace MindArena.UI
             Updater.OnCheckCompleted += OnUpdateCheckCompleted;
 
             BuildCanvas();
+            ApplyResponsiveContentFrame(force: true);
             ShowLobby();
             Updater.CheckForUpdates();
+        }
+
+        private void LateUpdate()
+        {
+            ApplyResponsiveContentFrame(force: false);
+        }
+
+        private void ApplyResponsiveContentFrame(bool force)
+        {
+            if (_screenRoot == null) return;
+            int w = Screen.width;
+            int h = Screen.height;
+            Rect safe = Screen.safeArea;
+            if (!force && w == _lastScreenW && h == _lastScreenH && safe == _lastSafeArea) return;
+
+            _lastScreenW = w;
+            _lastScreenH = h;
+            _lastSafeArea = safe;
+
+            if (w <= 0 || h <= 0) return;
+
+            var (canvasW, canvasH, _) = ResponsiveLayoutMath.ComputeExpandCanvas(w, h);
+            var frame = ResponsiveLayoutMath.ComputeContentFrame(w, h, safe.x, safe.y, safe.width, safe.height);
+
+            // Convert canvas-unit LayoutRect into exact normalized anchors on the root Canvas
+            float minX = Mathf.Clamp01(frame.X / canvasW);
+            float minY = Mathf.Clamp01(frame.Y / canvasH);
+            float maxX = Mathf.Clamp01(frame.Right / canvasW);
+            float maxY = Mathf.Clamp01(frame.Top / canvasH);
+
+            _screenRoot.anchorMin = new Vector2(minX, minY);
+            _screenRoot.anchorMax = new Vector2(maxX, maxY);
+            _screenRoot.offsetMin = Vector2.zero;
+            _screenRoot.offsetMax = Vector2.zero;
         }
 
         private void OnUpdateCheckCompleted(UpdateCheckResult result)
@@ -64,7 +105,7 @@ namespace MindArena.UI
             if (result != null && result.Success && result.UpdateAvailable && !_autoPopupShown)
             {
                 _autoPopupShown = true;
-                UpdateModalOverlay.Show(_screenRoot.parent, Updater, result.LatestRelease);
+                UpdateModalOverlay.Show(_canvasRoot, Updater, result.LatestRelease);
             }
         }
 
@@ -81,16 +122,22 @@ namespace MindArena.UI
         {
             var canvasGo = new GameObject("MindArenaCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             canvasGo.transform.SetParent(transform, false);
+            _canvasRoot = canvasGo.GetComponent<RectTransform>();
 
             var canvas = canvasGo.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.pixelPerfect = false;
 
             var scaler = canvasGo.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1080, 1920);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.referenceResolution = new Vector2(ResponsiveLayoutMath.ReferenceWidth, ResponsiveLayoutMath.ReferenceHeight);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
-            _screenRoot = UIFactory.CreatePanel(canvasGo.transform, "ScreenRoot", UIFactory.BgDark, true);
+            // Full-bleed dark backdrop (non-raycast) for wide tablets & notched devices
+            UIFactory.CreatePanel(_canvasRoot, "FullBackdrop", UIFactory.BgBackdrop, stretch: true, raycast: false);
+
+            // Responsive centered SafeArea ContentFrame (max width 1080px in canvas units)
+            _screenRoot = UIFactory.CreatePanel(_canvasRoot, "ScreenRoot", UIFactory.BgDark, stretch: true, raycast: false);
         }
 
         public void ShowLobby()
@@ -104,47 +151,50 @@ namespace MindArena.UI
             OnlineSeat = -1;
             UIFactory.ClearChildren(_screenRoot);
 
-            var vbox = UIFactory.CreateVBox(_screenRoot, "LobbyVBox", 16f, 28);
-            UIFactory.Stretch(vbox);
+            var (_, vbox) = UIFactory.CreateScrollView(_screenRoot, "LobbyScroll", 16f, 26);
 
             // Header Banner
-            var banner = UIFactory.CreatePanel(vbox, "Header", UIFactory.Panel, false);
-            var ble = banner.gameObject.AddComponent<LayoutElement>();
-            ble.minHeight = 160f;
-            ble.preferredHeight = 160f;
-            var title = UIFactory.CreateText(banner, "MIND ARENA : DEVIL'S TABLE", 40, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
-            title.rectTransform.anchorMin = new Vector2(0, 0.45f);
-            title.rectTransform.anchorMax = new Vector2(1, 0.92f);
-            title.rectTransform.offsetMin = Vector2.zero;
-            title.rectTransform.offsetMax = Vector2.zero;
+            var banner = UIFactory.CreatePanel(vbox, "Header", UIFactory.Panel, stretch: false, raycast: false);
+            UIFactory.SetLayoutHeight(banner, 152f);
 
-            var sub = UIFactory.CreateText(banner, $"v{Updater.CurrentVersion} MVP — 5대 두뇌 서바이벌 멀티플레이어 (AI · 로컬 · 온라인)", 21, UIFactory.TextMuted, TextAnchor.MiddleCenter);
+            var title = UIFactory.CreateText(banner, "MIND ARENA : DEVIL'S TABLE", 38, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+            title.rectTransform.anchorMin = new Vector2(0, 0.46f);
+            title.rectTransform.anchorMax = new Vector2(1, 0.92f);
+            title.rectTransform.offsetMin = new Vector2(18, 0);
+            title.rectTransform.offsetMax = new Vector2(-18, 0);
+
+            var sub = UIFactory.CreateText(banner, $"v{Updater.CurrentVersion} — 5대 두뇌 서바이벌 멀티플레이어 (AI · 로컬 · 온라인)", 20, UIFactory.TextMuted, TextAnchor.MiddleCenter, FontStyle.Normal, bestFit: true);
             sub.rectTransform.anchorMin = new Vector2(0, 0.08f);
             sub.rectTransform.anchorMax = new Vector2(1, 0.46f);
-            sub.rectTransform.offsetMin = Vector2.zero;
-            sub.rectTransform.offsetMax = Vector2.zero;
+            sub.rectTransform.offsetMin = new Vector2(18, 0);
+            sub.rectTransform.offsetMax = new Vector2(-18, 0);
 
             // Auto-Update Status & Action Bar
             var updCheck = Updater.LastCheck;
             bool hasNew = updCheck != null && updCheck.Success && updCheck.UpdateAvailable;
             var updRow = UIFactory.CreateHBox(vbox, "UpdateRow", 10f, 64f);
             string updLabel = Updater.IsChecking
-                ? $"🔄 최신 버전 확인 중... (현재 v{Updater.CurrentVersion})"
+                ? $"최신 버전 확인 중... (현재 v{Updater.CurrentVersion})"
                 : (hasNew
-                    ? $"🚀 신규 버전 {updCheck.LatestRelease.TagName} 출시! 지금 업데이트 가능"
+                    ? $"신규 버전 {updCheck.LatestRelease.TagName} 출시! 지금 업데이트 가능"
                     : (updCheck != null && updCheck.Success
-                        ? $"✓ 최신 버전입니다 (v{Updater.CurrentVersion})"
+                        ? $"최신 버전입니다 (v{Updater.CurrentVersion})"
                         : $"버전 v{Updater.CurrentVersion} — 업데이트 확인 대기"));
 
-            var updInfoPanel = UIFactory.CreatePanel(updRow, "UpdInfo", hasNew ? new Color32(48, 24, 30, 255) : UIFactory.Panel, false);
-            _updateBannerText = UIFactory.CreateText(updInfoPanel, updLabel, 21, hasNew ? UIFactory.Gold : UIFactory.TextMuted, TextAnchor.MiddleLeft, hasNew ? FontStyle.Bold : FontStyle.Normal);
-            UIFactory.Stretch(_updateBannerText.rectTransform, 18, 4);
+            var updInfoPanel = UIFactory.CreatePanel(updRow, "UpdInfo", hasNew ? new Color32(48, 24, 30, 255) : UIFactory.Panel, stretch: false, raycast: false);
+            var updLe = updInfoPanel.gameObject.AddComponent<LayoutElement>();
+            updLe.flexibleWidth = 1f;
+            _updateBannerText = UIFactory.CreateText(updInfoPanel, updLabel, 20, hasNew ? UIFactory.Gold : UIFactory.TextMuted, TextAnchor.MiddleLeft, hasNew ? FontStyle.Bold : FontStyle.Normal, bestFit: true);
+            UIFactory.Stretch(_updateBannerText.rectTransform, 16, 4);
 
             if (hasNew)
             {
                 var uBtn = UIFactory.CreateButton(updRow, "업데이트 설치", UIFactory.Crimson, UIFactory.TextMain,
-                    () => UpdateModalOverlay.Show(_screenRoot.parent, Updater, updCheck.LatestRelease), 22, 64f);
-                uBtn.GetComponent<LayoutElement>().flexibleWidth = 0.45f;
+                    () => UpdateModalOverlay.Show(_canvasRoot, Updater, updCheck.LatestRelease), 21, 64f);
+                var ule = uBtn.GetComponent<LayoutElement>();
+                ule.minWidth = 220f;
+                ule.preferredWidth = 240f;
+                ule.flexibleWidth = 0f;
             }
             else
             {
@@ -153,9 +203,12 @@ namespace MindArena.UI
                     {
                         _autoPopupShown = false;
                         Updater.CheckForUpdates();
-                        if (_updateBannerText != null) _updateBannerText.text = "🔄 GitHub 최신 릴리즈 확인 중...";
-                    }, 22, 64f);
-                cBtn.GetComponent<LayoutElement>().flexibleWidth = 0.42f;
+                        if (_updateBannerText != null) _updateBannerText.text = "GitHub 최신 릴리즈 확인 중...";
+                    }, 21, 64f);
+                var cle = cBtn.GetComponent<LayoutElement>();
+                cle.minWidth = 220f;
+                cle.preferredWidth = 240f;
+                cle.flexibleWidth = 0f;
             }
 
             // Mode Selector Row
@@ -163,41 +216,39 @@ namespace MindArena.UI
             UIFactory.CreateButton(modeRow, "AI 대전",
                 SelectedMode == MatchMode.VsAI ? UIFactory.Gold : UIFactory.PanelLight,
                 SelectedMode == MatchMode.VsAI ? UIFactory.TextDark : UIFactory.TextMain,
-                () => { SelectedMode = MatchMode.VsAI; ShowLobby(); }, 24, 68f);
+                () => { SelectedMode = MatchMode.VsAI; ShowLobby(); }, 23, 68f);
 
             UIFactory.CreateButton(modeRow, "로컬 2인 (패스앤플레이)",
                 SelectedMode == MatchMode.LocalPassAndPlay ? UIFactory.Gold : UIFactory.PanelLight,
                 SelectedMode == MatchMode.LocalPassAndPlay ? UIFactory.TextDark : UIFactory.TextMain,
-                () => { SelectedMode = MatchMode.LocalPassAndPlay; ShowLobby(); }, 22, 68f);
+                () => { SelectedMode = MatchMode.LocalPassAndPlay; ShowLobby(); }, 21, 68f);
 
             UIFactory.CreateButton(modeRow, "온라인 멀티",
                 SelectedMode == MatchMode.OnlineMultiplayer ? UIFactory.Emerald : UIFactory.PanelLight,
                 SelectedMode == MatchMode.OnlineMultiplayer ? UIFactory.TextDark : UIFactory.TextMain,
-                () => { SelectedMode = MatchMode.OnlineMultiplayer; ShowLobby(); }, 24, 68f);
+                () => { SelectedMode = MatchMode.OnlineMultiplayer; ShowLobby(); }, 23, 68f);
 
             if (SelectedMode == MatchMode.OnlineMultiplayer)
             {
-                var netPanel = UIFactory.CreatePanel(vbox, "NetPanel", UIFactory.Panel, false);
-                var nle = netPanel.gameObject.AddComponent<LayoutElement>();
-                nle.minHeight = 200f;
-                nle.preferredHeight = 200f;
+                var netPanel = UIFactory.CreatePanel(vbox, "NetPanel", UIFactory.Panel, stretch: false, raycast: false);
+                UIFactory.SetLayoutHeight(netPanel, 206f);
                 var nv = UIFactory.CreateVBox(netPanel, "NetVBox", 10f, 14);
                 UIFactory.Stretch(nv);
 
-                _serverUrlInput = UIFactory.CreateInputField(nv, "ws://127.0.0.1:8080 (에뮬레이터: ws://10.0.2.2:8080)", 22, 54f);
+                _serverUrlInput = UIFactory.CreateInputField(nv, "ws://127.0.0.1:8080 (에뮬레이터: ws://10.0.2.2:8080)", 21, 56f);
                 _serverUrlInput.text = NetClient.ServerUrl;
 
-                var row2 = UIFactory.CreateHBox(nv, "RoomRow", 10f, 54f);
-                _roomCodeInput = UIFactory.CreateInputField(row2, "방 코드 (예: ABCD)", 22, 54f);
+                var row2 = UIFactory.CreateHBox(nv, "RoomRow", 10f, 56f);
+                _roomCodeInput = UIFactory.CreateInputField(row2, "방 코드 (예: ABCD)", 21, 56f);
                 UIFactory.CreateButton(row2, "서버 연결", UIFactory.Blue, UIFactory.TextMain,
-                    () => NetClient.Connect(_serverUrlInput.text), 22, 54f);
+                    () => NetClient.Connect(_serverUrlInput.text), 21, 56f);
                 UIFactory.CreateButton(row2, "방 참가", UIFactory.Emerald, UIFactory.TextDark,
-                    () => NetClient.SendJson(NetProtocol.JoinRoom(_roomCodeInput.text, "Guest")), 22, 54f);
+                    () => NetClient.SendJson(NetProtocol.JoinRoom(_roomCodeInput.text, "Guest")), 21, 56f);
 
                 _netStatusText = UIFactory.CreateText(nv,
                     NetClient.IsConnected ? "온라인 서버 연결됨 — 게임 카드를 눌러 방을 생성하거나 코드로 참가하세요." : "서버 미연결 (server/ 에서 npm start 실행 후 연결)",
-                    20, NetClient.IsConnected ? UIFactory.Emerald : UIFactory.TextMuted, TextAnchor.MiddleLeft);
-                _netStatusText.gameObject.AddComponent<LayoutElement>().minHeight = 32f;
+                    19, NetClient.IsConnected ? UIFactory.Emerald : UIFactory.TextMuted, TextAnchor.MiddleLeft, FontStyle.Normal, bestFit: true);
+                UIFactory.SetLayoutHeight(_netStatusText, 36f);
             }
 
             AddGameCard(vbox, "1. 벽바둑 2 (Wall Go 2)", "7×7 보드 · 사각(직진)/원형(꺾기) 비대칭 · 벽 부수기 & 영역 점령",
@@ -218,42 +269,40 @@ namespace MindArena.UI
 
         private void AddGameCard(Transform parent, string title, string desc, Color accent, Action onLaunch)
         {
-            var card = UIFactory.CreatePanel(parent, "Card_" + title, UIFactory.Panel, false);
-            var le = card.gameObject.AddComponent<LayoutElement>();
-            le.minHeight = 148f;
-            le.preferredHeight = 148f;
+            var card = UIFactory.CreatePanel(parent, "Card_" + title, UIFactory.Panel, stretch: false, raycast: false);
+            UIFactory.SetLayoutHeight(card, 146f);
 
-            var strip = UIFactory.CreatePanel(card, "Accent", accent, false);
+            var strip = UIFactory.CreatePanel(card, "Accent", accent, stretch: false, raycast: false);
             strip.anchorMin = new Vector2(0, 0);
             strip.anchorMax = new Vector2(0, 1);
             strip.pivot = new Vector2(0, 0.5f);
             strip.sizeDelta = new Vector2(14, 0);
 
-            var t = UIFactory.CreateText(card, title, 30, UIFactory.TextMain, TextAnchor.MiddleLeft, FontStyle.Bold);
+            var t = UIFactory.CreateText(card, title, 28, UIFactory.TextMain, TextAnchor.MiddleLeft, FontStyle.Bold, bestFit: true);
             t.rectTransform.anchorMin = new Vector2(0, 0.52f);
-            t.rectTransform.anchorMax = new Vector2(0.76f, 0.94f);
-            t.rectTransform.offsetMin = new Vector2(32, 0);
-            t.rectTransform.offsetMax = Vector2.zero;
+            t.rectTransform.anchorMax = new Vector2(1, 0.92f);
+            t.rectTransform.offsetMin = new Vector2(30, 0);
+            t.rectTransform.offsetMax = new Vector2(-214, 0);
 
-            var d = UIFactory.CreateText(card, desc, 20, UIFactory.TextMuted, TextAnchor.MiddleLeft);
+            var d = UIFactory.CreateText(card, desc, 19, UIFactory.TextMuted, TextAnchor.MiddleLeft, FontStyle.Normal, bestFit: true);
             d.rectTransform.anchorMin = new Vector2(0, 0.08f);
-            d.rectTransform.anchorMax = new Vector2(0.76f, 0.52f);
-            d.rectTransform.offsetMin = new Vector2(32, 0);
-            d.rectTransform.offsetMax = Vector2.zero;
+            d.rectTransform.anchorMax = new Vector2(1, 0.52f);
+            d.rectTransform.offsetMin = new Vector2(30, 0);
+            d.rectTransform.offsetMax = new Vector2(-214, 0);
 
             string btnText = (SelectedMode == MatchMode.OnlineMultiplayer) ? "방 생성" : "플레이";
             var playBtn = UIFactory.CreateButton(card, btnText, accent,
                 accent == UIFactory.Gold || accent == UIFactory.Emerald ? UIFactory.TextDark : UIFactory.TextMain,
-                onLaunch, 26, 76f);
+                onLaunch, 24, 74f);
             var prt = playBtn.GetComponent<RectTransform>();
             prt.anchorMin = new Vector2(1, 0.5f);
             prt.anchorMax = new Vector2(1, 0.5f);
             prt.pivot = new Vector2(1, 0.5f);
-            prt.anchoredPosition = new Vector2(-20, 0);
-            prt.sizeDelta = new Vector2(180, 76);
+            prt.anchoredPosition = new Vector2(-18, 0);
+            prt.sizeDelta = new Vector2(180, 74);
         }
 
-        public void ShowTutorial(GameId gameId) => TutorialOverlay.Show(_screenRoot.parent, gameId);
+        public void ShowTutorial(GameId gameId) => TutorialOverlay.Show(_canvasRoot, gameId);
 
         private void LaunchGame(GameId gameId, bool createOnlineRoom)
         {
@@ -299,7 +348,7 @@ namespace MindArena.UI
                     break;
             }
 
-            TutorialOverlay.ShowIfFirstTime(_screenRoot.parent, gameId);
+            TutorialOverlay.ShowIfFirstTime(_canvasRoot, gameId);
         }
 
         private void UpdateNetStatus(string msg, Color col)

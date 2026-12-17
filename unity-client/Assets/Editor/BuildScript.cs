@@ -43,7 +43,7 @@ namespace MindArena.Editor
                 GetCliArg("-appVersion"),
                 Environment.GetEnvironmentVariable("APP_VERSION"),
                 Environment.GetEnvironmentVariable("VERSION"),
-                "0.2.0");
+                "0.3.0");
             version = version.TrimStart('v', 'V');
 
             string outDir = Environment.GetEnvironmentVariable("APK_OUT_DIR");
@@ -57,7 +57,11 @@ namespace MindArena.Editor
             PlayerSettings.productName = "Mind Arena";
             PlayerSettings.bundleVersion = version;
             PlayerSettings.Android.bundleVersionCode = UpdateCheckerCore.ComputeAndroidVersionCode(version);
-            PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToPortrait = true;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = true;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+            PlayerSettings.allowedAutorotateToLandscapeRight = true;
 
             PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.mindarena.devilstables");
             PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);

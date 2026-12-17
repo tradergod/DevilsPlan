@@ -16,7 +16,7 @@ on:
 
 jobs:
   test-core-and-server:
-    name: Pure C# Core (127 Tests) & Authoritative WebSocket Server (5/5 Games)
+    name: Pure C# Core & Tablet Layout QA (869 Tests) & Authoritative WebSocket Server (5/5 Games)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

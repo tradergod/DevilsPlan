@@ -7,6 +7,10 @@ using UnityEngine.UI;
 
 namespace MindArena.UI
 {
+    /// <summary>
+    /// Responsive Sniper Hold'em View with scrollable table body so 5-player status,
+    /// community/hole cards, and sniper/showdown controls never overlap on any screen size.
+    /// </summary>
     public sealed class SniperHoldemView : MonoBehaviour, IOnlineGameView
     {
         private MindArenaApp _app;
@@ -34,7 +38,7 @@ namespace MindArena.UI
 
         public void OnOnlineError(string errorMessage)
         {
-            _status = "⚠ 서버 거부: " + errorMessage;
+            _status = "서버 거부: " + errorMessage;
             RebuildUI();
         }
 
@@ -58,22 +62,30 @@ namespace MindArena.UI
         private void RebuildUI()
         {
             UIFactory.ClearChildren(_root);
-            var vbox = UIFactory.CreateVBox(_root, "SniperVBox", 12f, 18);
-            UIFactory.Stretch(vbox);
+            var rootBox = UIFactory.CreateVBox(_root, "SniperRootVBox", 10f, 16);
+            UIFactory.Stretch(rootBox);
 
             string roomSuffix = _mode == MatchMode.OnlineMultiplayer && !string.IsNullOrEmpty(_roomCode) ? $" | 방 [{_roomCode}] P{_onlineSeat + 1}" : "";
-            UIFactory.BuildTopBar(vbox, "저격 홀덤 (Sniper Hold'em)",
+            UIFactory.BuildTopBar(rootBox, "저격 홀덤 (Sniper Hold'em)",
                 $"핸드 #{_engine.HandNumber} | 팟: {_engine.Pot}칩 | {_engine.Phase}{roomSuffix}",
                 () => _app.ReturnToLobby(this),
                 () => _app.ShowTutorial(GameId.SniperHoldem));
 
-            var st = UIFactory.CreateText(vbox, _status, 21, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
-            st.gameObject.AddComponent<LayoutElement>().minHeight = 44f;
+            var statusBar = UIFactory.CreatePanel(rootBox, "StatusBar", UIFactory.PanelLight, stretch: false, raycast: false);
+            UIFactory.SetLayoutHeight(statusBar, 48f);
+            var st = UIFactory.CreateText(statusBar, _status, 20, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+            UIFactory.Stretch(st.rectTransform, 12, 4);
 
-            // Player Table Status Row
-            var seatBox = UIFactory.CreatePanel(vbox, "Seats", UIFactory.Panel, false);
-            seatBox.gameObject.AddComponent<LayoutElement>().minHeight = 280f;
-            var sv = UIFactory.CreateVBox(seatBox, "SeatsVBox", 8f, 12);
+            // Scrollable table content so 5 seats + cards + showdown summary always stay crisp & non-overlapping
+            var scrollHost = UIFactory.CreatePanel(rootBox, "TableScrollHost", UIFactory.BgDark, stretch: false, raycast: false);
+            UIFactory.SetLayoutHeight(scrollHost, preferred: 1000f, min: 480f, flexible: 1f);
+            var (_, vbox) = UIFactory.CreateScrollView(scrollHost, "TableScroll", 12f, 6);
+
+            // Player Table Status Rows
+            int seatHeight = Mathf.Max(120, _engine.Players.Count * 48 + 24);
+            var seatBox = UIFactory.CreatePanel(vbox, "Seats", UIFactory.Panel, stretch: false, raycast: false);
+            UIFactory.SetLayoutHeight(seatBox, seatHeight);
+            var sv = UIFactory.CreateVBox(seatBox, "SeatsVBox", 6f, 12);
             UIFactory.Stretch(sv);
 
             foreach (var p in _engine.Players)
@@ -85,22 +97,22 @@ namespace MindArena.UI
                 Color rowCol = isActor ? UIFactory.Gold : (p.Status == PlayerStatus.Survived ? UIFactory.Emerald : UIFactory.TextMain);
 
                 var rowT = UIFactory.CreateText(sv, $"{(isActor ? "▶ " : "")}{p.Name}   |   보유: {p.Chips}칩   |   {tag}{snipeStr}",
-                    22, rowCol, TextAnchor.MiddleLeft, isActor ? FontStyle.Bold : FontStyle.Normal);
-                rowT.gameObject.AddComponent<LayoutElement>().minHeight = 42f;
+                    21, rowCol, TextAnchor.MiddleLeft, isActor ? FontStyle.Bold : FontStyle.Normal, bestFit: true);
+                UIFactory.SetLayoutHeight(rowT, 40f);
             }
 
             // Community Cards (2 or 4 cards)
-            var commTitle = UIFactory.CreateText(vbox, "공유 카드 (Community Cards — 1~10, 무늬 없음)", 22, UIFactory.TextMuted, TextAnchor.MiddleCenter);
-            commTitle.gameObject.AddComponent<LayoutElement>().minHeight = 34f;
+            var commTitle = UIFactory.CreateText(vbox, "공유 카드 (Community Cards — 1~10, 무늬 없음)", 20, UIFactory.TextMuted, TextAnchor.MiddleCenter);
+            UIFactory.SetLayoutHeight(commTitle, 32f);
 
-            var commRow = UIFactory.CreateHBox(vbox, "CommRow", 14f, 140f);
+            var commRow = UIFactory.CreateHBox(vbox, "CommRow", 14f, 134f);
             for (int i = 0; i < 4; i++)
             {
                 bool open = i < _engine.CommunityCards.Count;
-                var card = UIFactory.CreatePanel(commRow, $"CC_{i}", open ? new Color32(240, 244, 250, 255) : UIFactory.PanelLight, false);
+                var card = UIFactory.CreatePanel(commRow, $"CC_{i}", open ? new Color32(240, 244, 250, 255) : UIFactory.PanelLight, stretch: false, raycast: false);
                 var ct = UIFactory.CreateText(card, open ? _engine.CommunityCards[i].ToString() : "?",
-                    46, open ? UIFactory.TextDark : UIFactory.TextMuted, TextAnchor.MiddleCenter, FontStyle.Bold);
-                UIFactory.Stretch(ct.rectTransform);
+                    46, open ? UIFactory.TextDark : UIFactory.TextMuted, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+                UIFactory.Stretch(ct.rectTransform, 6, 6);
             }
 
             // Active Human Player Hole Cards
@@ -108,15 +120,15 @@ namespace MindArena.UI
                 ? _engine.CurrentActorId : 0;
             var me = _engine.Players[viewPid];
 
-            var myTitle = UIFactory.CreateText(vbox, $"{me.Name} 개인 패 (Hole Cards)", 22, UIFactory.Blue, TextAnchor.MiddleCenter, FontStyle.Bold);
-            myTitle.gameObject.AddComponent<LayoutElement>().minHeight = 34f;
+            var myTitle = UIFactory.CreateText(vbox, $"{me.Name} 개인 패 (Hole Cards)", 21, UIFactory.Blue, TextAnchor.MiddleCenter, FontStyle.Bold);
+            UIFactory.SetLayoutHeight(myTitle, 34f);
 
-            var holeRow = UIFactory.CreateHBox(vbox, "HoleRow", 20f, 140f);
+            var holeRow = UIFactory.CreateHBox(vbox, "HoleRow", 20f, 134f);
             for (int i = 0; i < 2; i++)
             {
-                var card = UIFactory.CreatePanel(holeRow, $"HC_{i}", UIFactory.Blue, false);
-                var ct = UIFactory.CreateText(card, me.HoleCards[i].ToString(), 48, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Bold);
-                UIFactory.Stretch(ct.rectTransform);
+                var card = UIFactory.CreatePanel(holeRow, $"HC_{i}", UIFactory.Blue, stretch: false, raycast: false);
+                var ct = UIFactory.CreateText(card, me.HoleCards[i].ToString(), 48, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+                UIFactory.Stretch(ct.rectTransform, 6, 6);
             }
 
             // Phase-Specific Controls
@@ -126,25 +138,25 @@ namespace MindArena.UI
                 int cap = _engine.GetMaxRoundBetCap();
                 int raiseTarget = Mathf.Min(cap, _engine.CurrentRoundHighBet + 3);
 
-                var actRow = UIFactory.CreateHBox(vbox, "BetRow", 10f, 84f);
+                var actRow = UIFactory.CreateHBox(vbox, "BetRow", 10f, 86f);
                 if (toCall == 0)
-                    UIFactory.CreateButton(actRow, "체크 (Check)", UIFactory.Blue, UIFactory.TextMain, () => DoBet(viewPid, "check"), 24, 84f);
+                    UIFactory.CreateButton(actRow, "체크 (Check)", UIFactory.Blue, UIFactory.TextMain, () => DoBet(viewPid, "check"), 23, 86f);
                 else
-                    UIFactory.CreateButton(actRow, $"콜 ({toCall}칩)", UIFactory.Emerald, UIFactory.TextDark, () => DoBet(viewPid, "call"), 24, 84f);
+                    UIFactory.CreateButton(actRow, $"콜 ({toCall}칩)", UIFactory.Emerald, UIFactory.TextDark, () => DoBet(viewPid, "call"), 23, 86f);
 
                 bool canRaise = raiseTarget > _engine.CurrentRoundHighBet && (raiseTarget - me.RoundBet) <= me.Chips;
                 var rb = UIFactory.CreateButton(actRow, $"레이즈 (총 {raiseTarget}칩)", canRaise ? UIFactory.Gold : UIFactory.Panel,
-                    canRaise ? UIFactory.TextDark : UIFactory.TextMuted, canRaise ? () => DoBet(viewPid, "raise", raiseTarget) : null, 22, 84f);
+                    canRaise ? UIFactory.TextDark : UIFactory.TextMuted, canRaise ? () => DoBet(viewPid, "raise", raiseTarget) : null, 21, 86f);
                 rb.interactable = canRaise;
 
-                UIFactory.CreateButton(actRow, "폴드 (Fold)", UIFactory.Crimson, UIFactory.TextMain, () => DoBet(viewPid, "fold"), 24, 84f);
+                UIFactory.CreateButton(actRow, "폴드 (Fold)", UIFactory.Crimson, UIFactory.TextMain, () => DoBet(viewPid, "fold"), 23, 86f);
             }
             else if (_engine.Phase == SniperHoldemPhase.SniperDeclare)
             {
                 var snipeHdr = UIFactory.CreateText(vbox,
-                    $"🎯 저격 선언 (풀하우스는 트리플 숫자 기준!) — 현재 선택: {_snipeRank} {SniperDeclaration.CategoryToKr(_snipeCat)}",
-                    22, UIFactory.Crimson, TextAnchor.MiddleCenter, FontStyle.Bold);
-                snipeHdr.gameObject.AddComponent<LayoutElement>().minHeight = 42f;
+                    $"저격 선언 (풀하우스는 트리플 숫자 기준!) — 현재 선택: {_snipeRank} {SniperDeclaration.CategoryToKr(_snipeCat)}",
+                    21, UIFactory.Crimson, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+                UIFactory.SetLayoutHeight(snipeHdr, 42f);
 
                 var catRow = UIFactory.CreateHBox(vbox, "CatRow", 6f, 68f);
                 foreach (PokerHandCategory c in new[] {
@@ -167,13 +179,14 @@ namespace MindArena.UI
                         sel ? UIFactory.TextDark : UIFactory.TextMain, () => { _snipeRank = rr; RebuildUI(); }, 22, 64f);
                 }
 
-                UIFactory.CreateButton(vbox, $"🎯 '{_snipeRank} {SniperDeclaration.CategoryToKr(_snipeCat)}' 저격 확정!",
-                    UIFactory.Crimson, UIFactory.TextMain, () => DoSnipe(viewPid), 26, 84f);
+                UIFactory.CreateButton(vbox, $"'{_snipeRank} {SniperDeclaration.CategoryToKr(_snipeCat)}' 저격 확정!",
+                    UIFactory.Crimson, UIFactory.TextMain, () => DoSnipe(viewPid), 24, 84f);
             }
             else if (_engine.Phase == SniperHoldemPhase.ShowdownSummary)
             {
-                var sumPanel = UIFactory.CreatePanel(vbox, "ShowdownPanel", UIFactory.Panel, false);
-                sumPanel.gameObject.AddComponent<LayoutElement>().minHeight = 250f;
+                int sumH = Mathf.Max(140, _engine.LastShowdown.Count * 46 + 24);
+                var sumPanel = UIFactory.CreatePanel(vbox, "ShowdownPanel", UIFactory.Panel, stretch: false, raycast: false);
+                UIFactory.SetLayoutHeight(sumPanel, sumH);
                 var sumV = UIFactory.CreateVBox(sumPanel, "SumV", 6f, 12);
                 UIFactory.Stretch(sumV);
 
@@ -183,9 +196,9 @@ namespace MindArena.UI
                     string snp = entry.WasSniped ? " [✕ 저격 피격 — 죽은 패!]" : "";
                     string gain = entry.ChipsWon > 0 ? $" ★ +{entry.ChipsWon}칩 획득!" : "";
                     var lt = UIFactory.CreateText(sumV, $"{_engine.Players[entry.PlayerId].Name}: {hStr}{snp}{gain}",
-                        22, entry.WasSniped ? UIFactory.Crimson : (entry.ChipsWon > 0 ? UIFactory.Emerald : UIFactory.TextMain),
-                        TextAnchor.MiddleLeft, FontStyle.Bold);
-                    lt.gameObject.AddComponent<LayoutElement>().minHeight = 38f;
+                        20, entry.WasSniped ? UIFactory.Crimson : (entry.ChipsWon > 0 ? UIFactory.Emerald : UIFactory.TextMain),
+                        TextAnchor.MiddleLeft, FontStyle.Bold, bestFit: true);
+                    UIFactory.SetLayoutHeight(lt, 38f);
                 }
 
                 UIFactory.CreateButton(vbox, "다음 핸드 진행 →", UIFactory.Gold, UIFactory.TextDark, () =>
@@ -194,13 +207,13 @@ namespace MindArena.UI
                     _status = $"핸드 #{_engine.HandNumber} 시작!";
                     MaybeAdvanceAI();
                     RebuildUI();
-                }, 26, 84f);
+                }, 25, 84f);
             }
             else
             {
                 string loserName = _engine.EliminatedLoserId >= 0 ? _engine.Players[_engine.EliminatedLoserId].Name : "-";
-                UIFactory.CreateButton(vbox, $"🏁 게임 종료! 최종 탈락: {loserName} — 다시 하기",
-                    UIFactory.Emerald, UIFactory.TextDark, StartMatch, 26, 90f);
+                UIFactory.CreateButton(vbox, $"게임 종료! 최종 탈락: {loserName} — 다시 하기",
+                    UIFactory.Emerald, UIFactory.TextDark, StartMatch, 25, 90f);
             }
         }
 

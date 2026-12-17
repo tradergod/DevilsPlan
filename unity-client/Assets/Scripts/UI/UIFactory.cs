@@ -5,12 +5,16 @@ using UnityEngine.UI;
 namespace MindArena.UI
 {
     /// <summary>
-    /// Procedural Dark-Obsidian & Gold Mobile UI factory (1080x1920 Portrait UGUI).
-    /// Zero external prefab/font dependencies — runs immediately on Unity 2022.3 LTS & Unity 6.
+    /// Procedural Dark-Obsidian & Gold Responsive Mobile/Tablet UI factory.
+    /// Uses bundled crisp Korean NanumGothic TTF fonts (Regular & Bold — zero faux-bold blur),
+    /// strict raycastTarget discipline (only interactive widgets block clicks),
+    /// VerticalLayoutGroup childControlHeight = true (zero overlapping children),
+    /// and dedicated sub-Canvas overlays for instant 0ms modal updates.
     /// </summary>
     public static class UIFactory
     {
         public static readonly Color BgDark = new Color32(14, 17, 26, 255);
+        public static readonly Color BgBackdrop = new Color32(9, 11, 18, 255);
         public static readonly Color Panel = new Color32(23, 28, 42, 255);
         public static readonly Color PanelLight = new Color32(34, 42, 62, 255);
         public static readonly Color Gold = new Color32(218, 178, 76, 255);
@@ -24,23 +28,52 @@ namespace MindArena.UI
         public static readonly Color TextMuted = new Color32(162, 173, 196, 255);
         public static readonly Color TextDark = new Color32(18, 22, 32, 255);
 
-        private static Font _cachedFont;
+        private static Font _regularFont;
+        private static Font _boldFont;
 
-        public static Font DefaultFont
+        public static Font RegularFont
         {
             get
             {
-                if (_cachedFont == null)
+                if (_regularFont == null)
                 {
-                    _cachedFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                    if (_cachedFont == null)
-                        _cachedFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                    _regularFont = Resources.Load<Font>("Fonts/MindArenaKR-Regular");
+                    if (_regularFont == null)
+                        _regularFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                    if (_regularFont == null)
+                        _regularFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
                 }
-                return _cachedFont;
+                return _regularFont;
             }
         }
 
-        public static RectTransform CreatePanel(Transform parent, string name, Color bgColor, bool stretch = true)
+        public static Font BoldFont
+        {
+            get
+            {
+                if (_boldFont == null)
+                {
+                    _boldFont = Resources.Load<Font>("Fonts/MindArenaKR-Bold");
+                    if (_boldFont == null)
+                        _boldFont = RegularFont;
+                }
+                return _boldFont;
+            }
+        }
+
+        public static Font DefaultFont => RegularFont;
+
+        public static LayoutElement SetLayoutHeight(Component target, float preferred, float min = -1f, float flexible = 0f)
+        {
+            var le = target.GetComponent<LayoutElement>();
+            if (le == null) le = target.gameObject.AddComponent<LayoutElement>();
+            le.minHeight = min >= 0f ? min : preferred;
+            le.preferredHeight = preferred;
+            le.flexibleHeight = flexible;
+            return le;
+        }
+
+        public static RectTransform CreatePanel(Transform parent, string name, Color bgColor, bool stretch = true, bool raycast = false)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image));
             go.transform.SetParent(parent, false);
@@ -52,34 +85,49 @@ namespace MindArena.UI
                 rt.offsetMin = Vector2.zero;
                 rt.offsetMax = Vector2.zero;
             }
-            go.GetComponent<Image>().color = bgColor;
+            var img = go.GetComponent<Image>();
+            img.color = bgColor;
+            img.raycastTarget = raycast;
             return rt;
         }
 
+        /// <summary>
+        /// Creates crisp text using real Regular / Bold TTF weights (NEVER algorithmic faux-bold!)
+        /// and disables raycastTarget so text never steals taps from nearby buttons.
+        /// </summary>
         public static Text CreateText(Transform parent, string text, int fontSize, Color color,
-            TextAnchor align = TextAnchor.MiddleCenter, FontStyle style = FontStyle.Normal)
+            TextAnchor align = TextAnchor.MiddleCenter, FontStyle style = FontStyle.Normal, bool bestFit = false)
         {
             var go = new GameObject("Text", typeof(RectTransform), typeof(Text));
             go.transform.SetParent(parent, false);
             var t = go.GetComponent<Text>();
-            t.font = DefaultFont;
+            t.font = (style == FontStyle.Bold || style == FontStyle.BoldAndItalic) ? BoldFont : RegularFont;
+            t.fontStyle = (style == FontStyle.Italic || style == FontStyle.BoldAndItalic) ? FontStyle.Italic : FontStyle.Normal;
             t.text = text;
             t.fontSize = fontSize;
             t.color = color;
             t.alignment = align;
-            t.fontStyle = style;
+            t.lineSpacing = 1.15f;
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
-            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+            t.raycastTarget = false;
+            if (bestFit)
+            {
+                t.resizeTextForBestFit = true;
+                t.resizeTextMinSize = Mathf.Max(12, fontSize - 10);
+                t.resizeTextMaxSize = fontSize;
+            }
             return t;
         }
 
         public static Button CreateButton(Transform parent, string label, Color bg, Color textColor,
-            Action onClick, int fontSize = 26, float height = 74f)
+            Action onClick, int fontSize = 24, float height = 74f)
         {
             var go = new GameObject("Btn_" + label, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
             go.transform.SetParent(parent, false);
             var img = go.GetComponent<Image>();
             img.color = bg;
+            img.raycastTarget = true;
 
             var le = go.GetComponent<LayoutElement>();
             le.minHeight = height;
@@ -87,22 +135,31 @@ namespace MindArena.UI
 
             var btn = go.GetComponent<Button>();
             btn.targetGraphic = img;
+            var colors = btn.colors;
+            colors.highlightedColor = new Color(1f, 1f, 1f, 1f);
+            colors.pressedColor = new Color(0.82f, 0.82f, 0.86f, 1f);
+            colors.disabledColor = new Color(0.55f, 0.55f, 0.60f, 0.7f);
+            colors.fadeDuration = 0.06f;
+            btn.colors = colors;
             if (onClick != null) btn.onClick.AddListener(() => onClick());
 
-            var txt = CreateText(go.transform, label, fontSize, textColor, TextAnchor.MiddleCenter, FontStyle.Bold);
+            var txt = CreateText(go.transform, label, fontSize, textColor, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
             var trt = txt.GetComponent<RectTransform>();
             trt.anchorMin = Vector2.zero;
             trt.anchorMax = Vector2.one;
-            trt.offsetMin = new Vector2(8, 4);
-            trt.offsetMax = new Vector2(-8, -4);
+            trt.offsetMin = new Vector2(10, 4);
+            trt.offsetMax = new Vector2(-10, -4);
             return btn;
         }
 
-        public static InputField CreateInputField(Transform parent, string placeholder, int fontSize = 26, float height = 70f)
+        public static InputField CreateInputField(Transform parent, string placeholder, int fontSize = 24, float height = 66f)
         {
             var go = new GameObject("InputField", typeof(RectTransform), typeof(Image), typeof(InputField), typeof(LayoutElement));
             go.transform.SetParent(parent, false);
-            go.GetComponent<Image>().color = PanelLight;
+            var img = go.GetComponent<Image>();
+            img.color = PanelLight;
+            img.raycastTarget = true;
+
             var le = go.GetComponent<LayoutElement>();
             le.minHeight = height;
             le.preferredHeight = height;
@@ -118,7 +175,7 @@ namespace MindArena.UI
             return field;
         }
 
-        public static RectTransform CreateVBox(Transform parent, string name, float spacing = 14f, int pad = 20)
+        public static RectTransform CreateVBox(Transform parent, string name, float spacing = 12f, int pad = 18)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(VerticalLayoutGroup));
             go.transform.SetParent(parent, false);
@@ -126,7 +183,7 @@ namespace MindArena.UI
             v.spacing = spacing;
             v.padding = new RectOffset(pad, pad, pad, pad);
             v.childControlWidth = true;
-            v.childControlHeight = false;
+            v.childControlHeight = true;
             v.childForceExpandWidth = true;
             v.childForceExpandHeight = false;
             return go.GetComponent<RectTransform>();
@@ -148,6 +205,101 @@ namespace MindArena.UI
             return go.GetComponent<RectTransform>();
         }
 
+        /// <summary>
+        /// Creates a smooth vertical ScrollView with RectMask2D and ContentSizeFitter so content
+        /// never overlaps or clips off-screen on compact or landscape tablet windows.
+        /// </summary>
+        public static (ScrollRect Scroll, RectTransform Content) CreateScrollView(Transform parent, string name, float spacing = 14f, int pad = 20)
+        {
+            var root = new GameObject(name, typeof(RectTransform), typeof(ScrollRect), typeof(Image), typeof(RectMask2D));
+            root.transform.SetParent(parent, false);
+            var rootRt = root.GetComponent<RectTransform>();
+            Stretch(rootRt);
+
+            var bg = root.GetComponent<Image>();
+            bg.color = new Color(0, 0, 0, 0.001f); // Transparent raycast catcher for drag scrolling
+            bg.raycastTarget = true;
+
+            var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            contentGo.transform.SetParent(root.transform, false);
+            var contentRt = contentGo.GetComponent<RectTransform>();
+            contentRt.anchorMin = new Vector2(0f, 1f);
+            contentRt.anchorMax = new Vector2(1f, 1f);
+            contentRt.pivot = new Vector2(0.5f, 1f);
+            contentRt.anchoredPosition = Vector2.zero;
+            contentRt.sizeDelta = Vector2.zero;
+
+            var v = contentGo.GetComponent<VerticalLayoutGroup>();
+            v.spacing = spacing;
+            v.padding = new RectOffset(pad, pad, pad, pad);
+            v.childControlWidth = true;
+            v.childControlHeight = true;
+            v.childForceExpandWidth = true;
+            v.childForceExpandHeight = false;
+
+            var fitter = contentGo.GetComponent<ContentSizeFitter>();
+            fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var sr = root.GetComponent<ScrollRect>();
+            sr.viewport = rootRt;
+            sr.content = contentRt;
+            sr.horizontal = false;
+            sr.vertical = true;
+            sr.movementType = ScrollRect.MovementType.Elastic;
+            sr.scrollSensitivity = 32f;
+
+            return (sr, contentRt);
+        }
+
+        /// <summary>
+        /// Creates a dedicated nested Canvas + GraphicRaycaster overlay so modal clicks never trigger
+        /// mesh/layout rebuilds on complex underlying boards (e.g., 225-cell Gomoku).
+        /// </summary>
+        public static RectTransform CreateSubCanvasOverlay(Transform parent, string name, int sortingOrder)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            Stretch(rt);
+
+            var canvas = go.GetComponent<Canvas>();
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = sortingOrder;
+            return rt;
+        }
+
+        /// <summary>
+        /// Creates a flex container holding a guaranteed 1:1 square board via AspectRatioFitter(FitInParent).
+        /// Cells placed inside BoardSquare using normalized anchors align 1:1 with visuals on every tablet/phone.
+        /// </summary>
+        public static (RectTransform OuterHolder, RectTransform BoardSquare) CreateSquareBoardContainer(
+            Transform parent, string name, Color outerBg, Color boardBg, float minHeight = 520f, float pad = 14f)
+        {
+            var outer = CreatePanel(parent, name, outerBg, stretch: false, raycast: false);
+            SetLayoutHeight(outer, preferred: 900f, min: minHeight, flexible: 1f);
+
+            var inset = new GameObject("BoardInset", typeof(RectTransform));
+            inset.transform.SetParent(outer, false);
+            var insetRt = inset.GetComponent<RectTransform>();
+            Stretch(insetRt, pad, pad);
+
+            var square = CreatePanel(insetRt, "BoardSquare", boardBg, stretch: true, raycast: false);
+            var fitter = square.gameObject.AddComponent<AspectRatioFitter>();
+            fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            fitter.aspectRatio = 1f;
+
+            return (outer, square);
+        }
+
+        public static void SetNormalizedAnchors(RectTransform rt, float minX, float minY, float maxX, float maxY)
+        {
+            rt.anchorMin = new Vector2(minX, minY);
+            rt.anchorMax = new Vector2(maxX, maxY);
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+        }
+
         public static void Stretch(RectTransform rt, float padX = 0f, float padY = 0f)
         {
             rt.anchorMin = Vector2.zero;
@@ -162,46 +314,50 @@ namespace MindArena.UI
                 UnityEngine.Object.Destroy(parent.GetChild(i).gameObject);
         }
 
-        public static RectTransform BuildTopBar(Transform parent, string title, string subtitle, Action onBack, Action onHelp = null)
+        public static (RectTransform Bar, Text Title, Text Subtitle) BuildTopBarWithRefs(
+            Transform parent, string title, string subtitle, Action onBack, Action onHelp = null)
         {
-            var bar = CreatePanel(parent, "TopBar", Panel, false);
-            var le = bar.gameObject.AddComponent<LayoutElement>();
-            le.minHeight = 110f;
-            le.preferredHeight = 110f;
+            var bar = CreatePanel(parent, "TopBar", Panel, stretch: false, raycast: false);
+            SetLayoutHeight(bar, 108f);
 
-            var backBtn = CreateButton(bar, "← 로비", PanelLight, Gold, onBack, 24, 64f);
+            var backBtn = CreateButton(bar, "← 로비", PanelLight, Gold, onBack, 22, 62f);
             var brt = backBtn.GetComponent<RectTransform>();
             brt.anchorMin = new Vector2(0, 0.5f);
             brt.anchorMax = new Vector2(0, 0.5f);
             brt.pivot = new Vector2(0, 0.5f);
-            brt.anchoredPosition = new Vector2(18, 0);
-            brt.sizeDelta = new Vector2(146, 64);
+            brt.anchoredPosition = new Vector2(16, 0);
+            brt.sizeDelta = new Vector2(142, 62);
 
-            float rightPad = onHelp != null ? 166f : 24f;
-            var t = CreateText(bar, title, 32, Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            float rightPad = onHelp != null ? 164f : 20f;
+            var t = CreateText(bar, title, 30, Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
             t.rectTransform.anchorMin = new Vector2(0, 0.48f);
-            t.rectTransform.anchorMax = new Vector2(1, 0.95f);
-            t.rectTransform.offsetMin = new Vector2(174, 0);
+            t.rectTransform.anchorMax = new Vector2(1, 0.94f);
+            t.rectTransform.offsetMin = new Vector2(168, 0);
             t.rectTransform.offsetMax = new Vector2(-rightPad, 0);
 
-            var sub = CreateText(bar, subtitle, 20, TextMuted, TextAnchor.MiddleCenter);
-            sub.rectTransform.anchorMin = new Vector2(0, 0.06f);
+            var sub = CreateText(bar, subtitle, 19, TextMuted, TextAnchor.MiddleCenter, FontStyle.Normal, bestFit: true);
+            sub.rectTransform.anchorMin = new Vector2(0, 0.08f);
             sub.rectTransform.anchorMax = new Vector2(1, 0.48f);
-            sub.rectTransform.offsetMin = new Vector2(174, 0);
+            sub.rectTransform.offsetMin = new Vector2(168, 0);
             sub.rectTransform.offsetMax = new Vector2(-rightPad, 0);
 
             if (onHelp != null)
             {
-                var helpBtn = CreateButton(bar, "? 규칙", PanelLight, Emerald, onHelp, 22, 64f);
+                var helpBtn = CreateButton(bar, "? 규칙", PanelLight, Emerald, onHelp, 21, 62f);
                 var hrt = helpBtn.GetComponent<RectTransform>();
                 hrt.anchorMin = new Vector2(1, 0.5f);
                 hrt.anchorMax = new Vector2(1, 0.5f);
                 hrt.pivot = new Vector2(1, 0.5f);
-                hrt.anchoredPosition = new Vector2(-18, 0);
-                hrt.sizeDelta = new Vector2(138, 64);
+                hrt.anchoredPosition = new Vector2(-16, 0);
+                hrt.sizeDelta = new Vector2(136, 62);
             }
 
-            return bar;
+            return (bar, t, sub);
+        }
+
+        public static RectTransform BuildTopBar(Transform parent, string title, string subtitle, Action onBack, Action onHelp = null)
+        {
+            return BuildTopBarWithRefs(parent, title, subtitle, onBack, onHelp).Bar;
         }
     }
 }

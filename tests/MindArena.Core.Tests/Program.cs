@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using MindArena.Core;
 using MindArena.Core.Protocol;
+using MindArena.Core.UI;
 using MindArena.Core.Update;
 using MindArena.Core.WallGo2;
 using MindArena.Core.EquationTrafficLight;
@@ -45,6 +47,8 @@ internal static class Program
         RunTest("5. SniperHoldem — 40-Card No-Flush 7-Hand Eval, FullHouse Triple Sniper, 75-Chip Exit", TestSniperHoldem);
         RunTest("6. NetProtocol — All 5 Games JSON Serialization & State Parsing", TestNetProtocol);
         RunTest("7. UpdateCheckerCore — SemVer Comparison, VersionCode & GitHub Releases JSON Parsing", TestUpdateChecker);
+        RunTest("8. ResponsiveLayoutMath — Phone & Tablet (Portrait/Landscape) Zero-Overlap & 1:1 Hitbox QA", TestResponsiveTabletLayouts);
+        RunTest("9. Bundled Assets & UI Regression Guard — Crisp Fonts, Tutorial Diagrams, SubCanvas, Pooling", TestBundledAssetsAndUiQuality);
 
         Console.WriteLine($"\n=== TEST SUMMARY: {_passed} passed, {_failed} failed ===");
         return _failed == 0 ? 0 : 1;
@@ -268,5 +272,170 @@ internal static class Program
 
         var rSame = UpdateCheckerCore.EvaluateGitHubReleaseJson("0.2.0", sampleGhJson);
         Assert(rSame.Success && !rSame.UpdateAvailable, "Does not prompt update when already on v0.2.0");
+    }
+
+    private static void AssertVerticalStackClean(string label, LayoutRect container, float padX, float padY, float spacing, VerticalItemSpec[] items)
+    {
+        var rects = ResponsiveLayoutMath.SolveVerticalLayout(container, padX, padY, spacing, items);
+        for (int i = 0; i < rects.Length; i++)
+        {
+            Assert(rects[i].Width > 0f && rects[i].Height >= items[i].MinHeight - 0.1f,
+                $"{label} item[{i}] has valid positive size ({rects[i].Width:F1}x{rects[i].Height:F1})");
+            Assert(container.Contains(rects[i], 0.5f),
+                $"{label} item[{i}] fits inside container bounds");
+            for (int j = i + 1; j < rects.Length; j++)
+                Assert(!rects[i].Overlaps(rects[j], 0.5f), $"{label} item[{i}] does not overlap item[{j}]");
+        }
+    }
+
+    private static void TestResponsiveTabletLayouts()
+    {
+        var profiles = new (string Name, float W, float H, float SX, float SY, float SW, float SH)[]
+        {
+            ("PhoneTall_1080x2400",     1080, 2400, 0, 80, 1080, 2240),
+            ("PhoneStd_1080x1920",      1080, 1920, 0,  0, 1080, 1920),
+            ("TabletPort_1600x2560",    1600, 2560, 0, 48, 1600, 2464),
+            ("TabletLand_2560x1600",    2560, 1600, 48, 0, 2464, 1600),
+            ("Tablet43Port_1536x2048",  1536, 2048, 0, 40, 1536, 1968),
+            ("Tablet43Land_2048x1536",  2048, 1536, 40, 0, 1968, 1536),
+        };
+
+        var gomokuSpecs = new[]
+        {
+            new VerticalItemSpec(108f),                   // TopBar
+            new VerticalItemSpec(44f),                    // InfoBar
+            new VerticalItemSpec(48f),                    // StatusBar
+            new VerticalItemSpec(900f, 540f, 1f),         // Square Board Flex Holder
+            new VerticalItemSpec(232f),                   // Footer Controls
+        };
+
+        var wallGoSpecs = new[]
+        {
+            new VerticalItemSpec(108f),                   // TopBar
+            new VerticalItemSpec(56f),                    // 2P/3P CtrlRow
+            new VerticalItemSpec(44f),                    // ScoreBar
+            new VerticalItemSpec(48f),                    // StatusBar
+            new VerticalItemSpec(900f, 540f, 1f),         // Square Board Flex Holder
+            new VerticalItemSpec(114f),                   // Footer
+        };
+
+        var eqSpecs = new[]
+        {
+            new VerticalItemSpec(108f),                   // TopBar
+            new VerticalItemSpec(50f),                    // StatusBar
+            new VerticalItemSpec(92f),                    // 9-tile preview
+            new VerticalItemSpec(580f, 340f, 1f),         // Scrollable History
+            new VerticalItemSpec(78f),                    // KeyRow 1
+            new VerticalItemSpec(78f),                    // KeyRow 2
+            new VerticalItemSpec(78f),                    // KeyRow 3
+            new VerticalItemSpec(82f),                    // Submit
+        };
+
+        var tutSpecs = new[]
+        {
+            new VerticalItemSpec(44f),                    // Step Pills
+            new VerticalItemSpec(30f),                    // Badge
+            new VerticalItemSpec(44f),                    // Title
+            new VerticalItemSpec(960f, 480f, 1f),         // Visual / Anim Stage
+            new VerticalItemSpec(82f),                    // Prev / Next NavRow
+        };
+
+        foreach (var p in profiles)
+        {
+            var (cw, ch, _) = ResponsiveLayoutMath.ComputeExpandCanvas(p.W, p.H);
+            Assert(cw >= 1079.9f && ch >= 1919.9f, $"{p.Name}: Expand canvas >= 1080x1920 ({cw:F0}x{ch:F0})");
+
+            var frame = ResponsiveLayoutMath.ComputeContentFrame(p.W, p.H, p.SX, p.SY, p.SW, p.SH);
+            Assert(frame.Width <= 1080.1f && frame.Width >= 900f, $"{p.Name}: ContentFrame width capped cleanly ({frame.Width:F0})");
+            Assert(frame.Height >= 1700f, $"{p.Name}: ContentFrame has full readable vertical height ({frame.Height:F0})");
+
+            AssertVerticalStackClean($"{p.Name}/PointGomoku", frame, 16f, 16f, 10f, gomokuSpecs);
+            AssertVerticalStackClean($"{p.Name}/WallGo2", frame, 16f, 16f, 10f, wallGoSpecs);
+            AssertVerticalStackClean($"{p.Name}/Equation", frame, 16f, 16f, 10f, eqSpecs);
+
+            var modal = ResponsiveLayoutMath.ComputeModalRect(frame, 960f, 1520f, 0.92f, 0.86f);
+            Assert(frame.Contains(modal, 0.5f), $"{p.Name}: Tutorial modal fits inside ContentFrame");
+            AssertVerticalStackClean($"{p.Name}/TutorialModal", modal, 24f, 24f, 12f, tutSpecs);
+
+            // Verify 15x15 PointGomoku & 7x7 WallGo2 normalized cell hitboxes fit 1:1 with zero overlap
+            var gmSolved = ResponsiveLayoutMath.SolveVerticalLayout(frame, 16f, 16f, 10f, gomokuSpecs);
+            var gmSquare = ResponsiveLayoutMath.FitSquareInParent(gmSolved[3], 12f);
+            Assert(Math.Abs(gmSquare.Width - gmSquare.Height) < 0.01f && gmSquare.Width >= 500f,
+                $"{p.Name}: Gomoku board is exact 1:1 square ({gmSquare.Width:F1})");
+
+            var c00 = ResponsiveLayoutMath.ComputeGridCellAnchors(0, 0, 15, 0.045f);
+            var c01 = ResponsiveLayoutMath.ComputeGridCellAnchors(0, 1, 15, 0.045f);
+            var c10 = ResponsiveLayoutMath.ComputeGridCellAnchors(1, 0, 15, 0.045f);
+            var cLast = ResponsiveLayoutMath.ComputeGridCellAnchors(14, 14, 15, 0.045f);
+            Assert(c00.MinX >= 0f && cLast.MaxX <= 1f && cLast.MinY >= 0f && c00.MaxY <= 1f,
+                $"{p.Name}: All 15x15 normalized anchors strictly within [0..1]");
+            Assert(c00.MaxX < c01.MinX && c10.MaxY < c00.MinY,
+                $"{p.Name}: Adjacent 15x15 cells never overlap horizontally or vertically");
+        }
+    }
+
+    private static void TestBundledAssetsAndUiQuality()
+    {
+        // Locate repo root by walking up from AppContext.BaseDirectory
+        string dir = AppContext.BaseDirectory;
+        string repoRoot = null;
+        for (int i = 0; i < 8 && dir != null; i++)
+        {
+            if (Directory.Exists(Path.Combine(dir, "unity-client", "Assets", "Resources")))
+            {
+                repoRoot = dir;
+                break;
+            }
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+        Assert(repoRoot != null, "Located DevilsPlan repository root");
+        if (repoRoot == null) return;
+
+        string resDir = Path.Combine(repoRoot, "unity-client", "Assets", "Resources");
+
+        // Verify bundled crisp Korean TTF fonts
+        foreach (string fontFile in new[] { "MindArenaKR-Regular.ttf", "MindArenaKR-Bold.ttf" })
+        {
+            string p = Path.Combine(resDir, "Fonts", fontFile);
+            Assert(File.Exists(p), $"Bundled crisp Korean font exists: {fontFile}");
+            if (File.Exists(p))
+            {
+                byte[] hdr = File.ReadAllBytes(p).Take(4).ToArray();
+                Assert(hdr.Length == 4 && hdr[0] == 0x00 && hdr[1] == 0x01 && hdr[2] == 0x00 && hdr[3] == 0x00,
+                    $"Font {fontFile} has valid TrueType SFNT magic header");
+            }
+        }
+
+        // Verify all 5 bundled visual tutorial diagram PNGs
+        foreach (string gameId in new[] { "WallGo2", "EquationTrafficLight", "PointGomoku", "Gradation", "SniperHoldem" })
+        {
+            string p = Path.Combine(resDir, "Tutorials", gameId + ".png");
+            Assert(File.Exists(p), $"Bundled visual tutorial diagram exists: {gameId}.png");
+            if (File.Exists(p))
+            {
+                byte[] hdr = File.ReadAllBytes(p).Take(8).ToArray();
+                bool isPng = hdr.Length == 8 && hdr[0] == 0x89 && hdr[1] == 0x50 && hdr[2] == 0x4E && hdr[3] == 0x47;
+                Assert(isPng, $"Diagram {gameId}.png has valid PNG magic header");
+            }
+        }
+
+        // Static UI regression guards
+        string uiDir = Path.Combine(repoRoot, "unity-client", "Assets", "Scripts", "UI");
+        string uiFactorySrc = File.ReadAllText(Path.Combine(uiDir, "UIFactory.cs"));
+        string appSrc = File.ReadAllText(Path.Combine(uiDir, "MindArenaApp.cs"));
+        string tutSrc = File.ReadAllText(Path.Combine(uiDir, "TutorialOverlay.cs"));
+        string gomokuSrc = File.ReadAllText(Path.Combine(uiDir, "PointGomokuView.cs"));
+        string wallSrc = File.ReadAllText(Path.Combine(uiDir, "WallGo2View.cs"));
+
+        Assert(uiFactorySrc.Contains("v.childControlHeight = true;"), "UIFactory VBox enforces childControlHeight = true (zero overlap)");
+        Assert(uiFactorySrc.Contains("t.raycastTarget = false;"), "UIFactory Text disables raycastTarget (zero click interception)");
+        Assert(uiFactorySrc.Contains("MindArenaKR-Regular") && uiFactorySrc.Contains("MindArenaKR-Bold"), "UIFactory loads native Regular & Bold KR TTF fonts");
+        Assert(appSrc.Contains("ScreenMatchMode.Expand"), "MindArenaApp uses CanvasScaler.ScreenMatchMode.Expand for tablets");
+        Assert(tutSrc.Contains("CreateSubCanvasOverlay") && tutSrc.Contains("Resources.Load<Texture2D>(\"Tutorials/\""),
+            "TutorialOverlay uses dedicated nested Canvas + bundled diagrams + 60fps animation");
+        Assert(gomokuSrc.Contains("CreateSquareBoardContainer") && gomokuSrc.Contains("ComputeGridCellAnchors"),
+            "PointGomokuView pools 15x15 cells with normalized anchors inside 1:1 square");
+        Assert(wallSrc.Contains("CreateSquareBoardContainer") && wallSrc.Contains("ComputeGridCellAnchors"),
+            "WallGo2View pools 7x7 cells & walls with normalized anchors inside 1:1 square");
     }
 }

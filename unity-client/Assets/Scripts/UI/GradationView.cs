@@ -7,6 +7,10 @@ using UnityEngine.UI;
 
 namespace MindArena.UI
 {
+    /// <summary>
+    /// Responsive Gradation View (7 symmetric shade cups).
+    /// Explicit childControlHeight layout guarantees zero overlap on both Setup (+/-) and Battle cup rows.
+    /// </summary>
     public sealed class GradationView : MonoBehaviour, IOnlineGameView
     {
         private MindArenaApp _app;
@@ -38,7 +42,7 @@ namespace MindArena.UI
 
         public void OnOnlineError(string errorMessage)
         {
-            _status = "⚠ 서버 거부: " + errorMessage;
+            _status = "서버 거부: " + errorMessage;
             RebuildUI();
         }
 
@@ -81,7 +85,7 @@ namespace MindArena.UI
         private void RebuildUI()
         {
             UIFactory.ClearChildren(_root);
-            var vbox = UIFactory.CreateVBox(_root, "GradVBox", 14f, 22);
+            var vbox = UIFactory.CreateVBox(_root, "GradVBox", 12f, 18);
             UIFactory.Stretch(vbox);
 
             string roomSuffix = _mode == MatchMode.OnlineMultiplayer && !string.IsNullOrEmpty(_roomCode) ? $" | 방 [{_roomCode}]" : "";
@@ -90,94 +94,115 @@ namespace MindArena.UI
                 () => _app.ReturnToLobby(this),
                 () => _app.ShowTutorial(GameId.Gradation));
 
-            var st = UIFactory.CreateText(vbox, _status, 22, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
-            st.gameObject.AddComponent<LayoutElement>().minHeight = 52f;
+            var statusBar = UIFactory.CreatePanel(vbox, "StatusBar", UIFactory.PanelLight, stretch: false, raycast: false);
+            UIFactory.SetLayoutHeight(statusBar, 52f);
+            var st = UIFactory.CreateText(statusBar, _status, 20, UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+            UIFactory.Stretch(st.rectTransform, 14, 4);
 
             if (_engine.Phase == GradationPhase.SetupCups)
             {
                 int sum = _draftCups.Sum();
                 var valCheck = GradationEngine.ValidateSetup(_draftCups);
-                var sumTxt = UIFactory.CreateText(vbox,
+                var sumBar = UIFactory.CreatePanel(vbox, "SumBar", UIFactory.Panel, stretch: false, raycast: false);
+                UIFactory.SetLayoutHeight(sumBar, 50f);
+                var sumTxt = UIFactory.CreateText(sumBar,
                     $"P{_setupPlayer + 1} 배치 합계: {sum} / 30   ({(valCheck.Ok ? "유효함 ✓" : valCheck.Message)})",
-                    24, valCheck.Ok ? UIFactory.Emerald : UIFactory.Crimson, TextAnchor.MiddleCenter, FontStyle.Bold);
-                sumTxt.gameObject.AddComponent<LayoutElement>().minHeight = 44f;
+                    22, valCheck.Ok ? UIFactory.Emerald : UIFactory.Crimson, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+                UIFactory.Stretch(sumTxt.rectTransform, 12, 4);
 
+                var shadeGuide = UIFactory.CreateText(vbox,
+                    "대칭 명도 구조: 1번=7번(검정) · 2번=6번(진회) · 3번=5번(연회) · 4번(흰색)",
+                    19, UIFactory.TextMuted, TextAnchor.MiddleCenter, FontStyle.Normal, bestFit: true);
+                UIFactory.SetLayoutHeight(shadeGuide, 34f);
+
+                // 7 Cup Editor Columns
                 var cupRow = UIFactory.CreateHBox(vbox, "SetupCups", 8f, 340f);
                 for (int i = 0; i < GradationEngine.CupCount; i++)
                 {
                     int idx = i;
                     var shade = GradationEngine.GetShade(idx);
-                    var col = UIFactory.CreateVBox(cupRow, $"Cup_{i}", 8f, 6);
+                    var col = UIFactory.CreateVBox(cupRow, $"Cup_{i}", 10f, 8);
                     var bgImg = col.gameObject.AddComponent<Image>();
                     bgImg.color = ShadeToColor(shade);
+                    bgImg.raycastTarget = false;
                     Color tcol = shade == CupShade.White ? UIFactory.TextDark : UIFactory.TextMain;
 
-                    var hdr = UIFactory.CreateText(col, $"{i + 1}번", 22, tcol, TextAnchor.MiddleCenter, FontStyle.Bold);
-                    hdr.gameObject.AddComponent<LayoutElement>().minHeight = 36f;
+                    var hdr = UIFactory.CreateText(col, $"{i + 1}번", 20, tcol, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+                    UIFactory.SetLayoutHeight(hdr, 34f);
 
-                    UIFactory.CreateButton(col, "+", UIFactory.Blue, UIFactory.TextMain, () => ChangeDraft(idx, +1), 28, 64f);
+                    UIFactory.CreateButton(col, "+", UIFactory.Blue, UIFactory.TextMain, () => ChangeDraft(idx, +1), 28, 66f);
+
                     var valT = UIFactory.CreateText(col, _draftCups[idx].ToString(), 44,
-                        shade == CupShade.White ? UIFactory.TextDark : UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
-                    valT.gameObject.AddComponent<LayoutElement>().minHeight = 76f;
-                    UIFactory.CreateButton(col, "-", UIFactory.PanelLight, UIFactory.TextMain, () => ChangeDraft(idx, -1), 28, 64f);
+                        shade == CupShade.White ? UIFactory.TextDark : UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+                    UIFactory.SetLayoutHeight(valT, preferred: 96f, min: 70f, flexible: 1f);
+
+                    UIFactory.CreateButton(col, "-", UIFactory.PanelLight, UIFactory.TextMain, () => ChangeDraft(idx, -1), 28, 66f);
                 }
 
-                UIFactory.CreateButton(vbox, "🎲 추천 전략 배치 자동 세팅 (합 30)", UIFactory.Purple, UIFactory.TextMain, () =>
+                // Spacer pushes action buttons cleanly without overlapping
+                var spacer = new GameObject("Spacer", typeof(RectTransform), typeof(LayoutElement));
+                spacer.transform.SetParent(vbox, false);
+                UIFactory.SetLayoutHeight(spacer.transform, preferred: 40f, min: 10f, flexible: 1f);
+
+                UIFactory.CreateButton(vbox, "추천 전략 배치 자동 세팅 (합 30)", UIFactory.Purple, UIFactory.TextMain, () =>
                 {
                     _draftCups = _engine.GenerateAISetup(_rng);
                     RebuildUI();
-                }, 24, 72f);
+                }, 23, 74f);
 
                 var okBtn = UIFactory.CreateButton(vbox, $"P{_setupPlayer + 1} 비밀 배치 확정",
                     valCheck.Ok ? UIFactory.Gold : UIFactory.Panel, valCheck.Ok ? UIFactory.TextDark : UIFactory.TextMuted,
-                    valCheck.Ok ? OnConfirmSetup : null, 28, 86f);
+                    valCheck.Ok ? OnConfirmSetup : null, 25, 84f);
                 okBtn.interactable = valCheck.Ok;
                 return;
             }
 
-            // Battle Arena Display
-            var arena = UIFactory.CreatePanel(vbox, "Arena", UIFactory.Panel, false);
-            var ale = arena.gameObject.AddComponent<LayoutElement>();
-            ale.minHeight = 320f;
-            ale.preferredHeight = 320f;
-            var av = UIFactory.CreateVBox(arena, "ArenaVBox", 12f, 20);
+            // Battle Arena Display (flex height)
+            var arena = UIFactory.CreatePanel(vbox, "Arena", UIFactory.Panel, stretch: false, raycast: false);
+            UIFactory.SetLayoutHeight(arena, preferred: 440f, min: 280f, flexible: 1f);
+            var av = UIFactory.CreateVBox(arena, "ArenaVBox", 14f, 20);
             UIFactory.Stretch(av);
 
             var pendingShade = _engine.GetPendingLeaderShade();
             if (pendingShade.HasValue)
             {
-                var pCup = UIFactory.CreatePanel(av, "PendingCup", ShadeToColor(pendingShade.Value), false);
-                pCup.gameObject.AddComponent<LayoutElement>().minHeight = 140f;
+                var pCup = UIFactory.CreatePanel(av, "PendingCup", ShadeToColor(pendingShade.Value), stretch: false, raycast: false);
+                UIFactory.SetLayoutHeight(pCup, preferred: 180f, min: 130f, flexible: 1f);
                 var pt = UIFactory.CreateText(pCup,
                     $"선공 P{_engine.LeaderId + 1} 제출 통 색상:\n{GradationEngine.GetShadeLabel(pendingShade.Value)}  [숫자 비공개 ?]",
-                    28, pendingShade.Value == CupShade.White ? UIFactory.TextDark : UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
-                UIFactory.Stretch(pt.rectTransform);
+                    26, pendingShade.Value == CupShade.White ? UIFactory.TextDark : UIFactory.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+                UIFactory.Stretch(pt.rectTransform, 18, 12);
             }
             else if (_engine.History.Count > 0)
             {
                 var last = _engine.History.Last();
                 string wStr = last.RoundWinnerId == -1 ? "무승부!" : $"P{last.RoundWinnerId + 1} 승리 (+1점)";
-                var lt = UIFactory.CreateText(av,
+                var resBox = UIFactory.CreatePanel(av, "LastResult", UIFactory.PanelLight, stretch: false, raycast: false);
+                UIFactory.SetLayoutHeight(resBox, preferred: 180f, min: 130f, flexible: 1f);
+                var lt = UIFactory.CreateText(resBox,
                     $"직전 R{last.RoundNumber} 개봉 결과:\n선공 P{last.LeaderId + 1} [{last.LeaderValue}]  VS  후공 P{1 - last.LeaderId + 1} [{last.DefenderValue}]  →  {wStr}",
-                    26, UIFactory.Emerald, TextAnchor.MiddleCenter, FontStyle.Bold);
-                lt.gameObject.AddComponent<LayoutElement>().minHeight = 140f;
+                    24, UIFactory.Emerald, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+                UIFactory.Stretch(lt.rectTransform, 18, 12);
             }
             else
             {
-                var wt = UIFactory.CreateText(av, $"라운드 1 시작! 선공 P{_engine.LeaderId + 1}이 제출할 통을 고르세요.",
-                    26, UIFactory.TextMain, TextAnchor.MiddleCenter);
-                wt.gameObject.AddComponent<LayoutElement>().minHeight = 140f;
+                var waitBox = UIFactory.CreatePanel(av, "WaitBox", UIFactory.PanelLight, stretch: false, raycast: false);
+                UIFactory.SetLayoutHeight(waitBox, preferred: 180f, min: 130f, flexible: 1f);
+                var wt = UIFactory.CreateText(waitBox, $"라운드 1 시작! 선공 P{_engine.LeaderId + 1}이 제출할 통을 고르세요.",
+                    24, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Normal, bestFit: true);
+                UIFactory.Stretch(wt.rectTransform, 18, 12);
             }
 
             // History summary
-            string histLine = string.Join(" | ", _engine.History.Select(h => $"R{h.RoundNumber}:{h.LeaderValue}v{h.DefenderValue}"));
-            var hl = UIFactory.CreateText(av, string.IsNullOrEmpty(histLine) ? "기록 대기 중..." : histLine, 20, UIFactory.TextMuted, TextAnchor.MiddleCenter);
-            hl.gameObject.AddComponent<LayoutElement>().minHeight = 60f;
+            string histLine = string.Join("  |  ", _engine.History.Select(h => $"R{h.RoundNumber}: {h.LeaderValue}v{h.DefenderValue}"));
+            var hl = UIFactory.CreateText(av, string.IsNullOrEmpty(histLine) ? "개봉 기록 대기 중..." : histLine,
+                20, UIFactory.TextMuted, TextAnchor.MiddleCenter, FontStyle.Normal, bestFit: true);
+            UIFactory.SetLayoutHeight(hl, 54f);
 
             if (_engine.Phase == GradationPhase.Finished)
             {
-                string endStr = _engine.WinnerId == -2 ? "7라운드 동점! 재대결 필요" : $"🏆 최종 승리: P{_engine.WinnerId + 1} ({_engine.Scores[0]}:{_engine.Scores[1]})";
-                UIFactory.CreateButton(vbox, endStr + " — 다시 하기", UIFactory.Emerald, UIFactory.TextDark, StartMatch, 28, 92f);
+                string endStr = _engine.WinnerId == -2 ? "7라운드 동점! 재대결 필요" : $"최종 승리: P{_engine.WinnerId + 1} ({_engine.Scores[0]}:{_engine.Scores[1]})";
+                UIFactory.CreateButton(vbox, endStr + " — 다시 하기", UIFactory.Emerald, UIFactory.TextDark, StartMatch, 26, 92f);
                 return;
             }
 
@@ -186,8 +211,8 @@ namespace MindArena.UI
             var myCups = _engine.GetOwnCups(actor);
             var turnBanner = UIFactory.CreateText(vbox,
                 $"현재 선택 차례: P{actor + 1} ({(_engine.Phase == GradationPhase.LeaderPick ? "선공 제출" : "후공 대응")})",
-                24, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Bold);
-            turnBanner.gameObject.AddComponent<LayoutElement>().minHeight = 40f;
+                22, UIFactory.TextMain, TextAnchor.MiddleCenter, FontStyle.Bold, bestFit: true);
+            UIFactory.SetLayoutHeight(turnBanner, 42f);
 
             var pickRow = UIFactory.CreateHBox(vbox, "PickCups", 8f, 220f);
             for (int i = 0; i < GradationEngine.CupCount; i++)
@@ -198,7 +223,7 @@ namespace MindArena.UI
                 Color bg = used ? UIFactory.Panel : ShadeToColor(shade);
                 Color tc = used ? UIFactory.TextMuted : (shade == CupShade.White ? UIFactory.TextDark : UIFactory.Gold);
                 string lbl = used ? $"{i + 1}번\n사용됨" : $"{i + 1}번\n[{myCups[idx]}]";
-                var b = UIFactory.CreateButton(pickRow, lbl, bg, tc, used ? null : () => OnPickCup(actor, idx), 26, 220f);
+                var b = UIFactory.CreateButton(pickRow, lbl, bg, tc, used ? null : () => OnPickCup(actor, idx), 24, 220f);
                 b.interactable = !used;
             }
         }
